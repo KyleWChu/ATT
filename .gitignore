@@ -1,0 +1,161 @@
+# Monorepo .gitignore
+
+#################
+# iOS
+#################
+
+# Xcode
+ios/**/*.xcodeproj/*
+ios/**/*.xcworkspace/*
+!ios/**/*.xcworkspace/contents.xcworkspacedata
+!ios/**/*.xcworkspace/xcshareddata
+!ios/**/*.xcodeproj/project.pbxproj
+!ios/**/*.xcodeproj/xcshareddata
+
+# Build files
+ios/**/build/
+ios/**/DerivedData/
+ios/**/*.build/
+
+# CocoaPods
+ios/**/Pods/
+ios/**/*.podspec
+!ios/**/Podfile
+!ios/**/Podfile.lock
+
+# Carthage
+ios/**/Carthage/Build/
+ios/**/Carthage/Checkouts/
+
+# Swift Package Manager
+ios/**/.swiftpm/
+ios/**/.build/
+ios/**/Package.resolved
+
+# User-specific files
+ios/**/*.xcuserstate
+ios/**/*.xcuserdatad
+ios/**/*.xcschemes
+ios/**/*.pbxuser
+ios/**/*.mode1v3
+ios/**/*.mode2v3
+ios/**/*.perspectivev3
+
+# Generated files
+ios/**/*.hmap
+ios/**/*.ipa
+ios/**/*.dSYM.zip
+ios/**/*.dSYM
+
+# Swift
+ios/**/*.swiftmodule
+
+#################
+# Backend
+#################
+
+# Node
+backend/**/node_modules/
+backend/**/npm-debug.log*
+backend/**/yarn-debug.log*
+backend/**/yarn-error.log*
+backend/**/.npm
+backend/**/.yarn-integrity
+
+# Python
+backend/**/__pycache__/
+backend/**/*.py[cod]
+backend/**/*$py.class
+backend/**/*.so
+backend/**/.Python
+backend/**/venv/
+backend/**/env/
+backend/**/ENV/
+backend/**/.venv
+backend/**/pip-log.txt
+backend/**/*.egg-info/
+backend/**/.pytest_cache/
+backend/**/.coverage
+
+# Go
+backend/**/*.exe
+backend/**/*.exe~
+backend/**/*.dll
+backend/**/*.so
+backend/**/*.dylib
+backend/**/*.test
+backend/**/vendor/
+
+# Java
+backend/**/*.class
+backend/**/*.jar
+backend/**/*.war
+backend/**/*.ear
+backend/**/target/
+backend/**/.gradle/
+backend/**/build/
+
+# Logs
+backend/**/*.log
+backend/**/logs/
+
+# Environment variables
+backend/**/.env
+backend/**/.env.local
+backend/**/.env.*.local
+
+#################
+# Infrastructure
+#################
+
+# Terraform
+infrastructure/**/.terraform/
+infrastructure/**/*.tfstate
+infrastructure/**/*.tfstate.*
+infrastructure/**/*.tfvars
+infrastructure/**/.terraform.lock.hcl
+infrastructure/**/crash.log
+infrastructure/**/override.tf
+infrastructure/**/override.tf.json
+infrastructure/**/*_override.tf
+infrastructure/**/*_override.tf.json
+
+# Kubernetes
+infrastructure/**/secrets.yaml
+infrastructure/**/*-secret.yaml
+
+# Docker
+infrastructure/**/.dockerignore
+
+#################
+# General
+#################
+
+# OS files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+*~
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~.nib
+
+# Temporary files
+*.tmp
+*.temp
+.tmp/
+tmp/
+
+# Sensitive files
+*.pem
+*.key
+secrets/
+credentials/
