@@ -1,0 +1,835 @@
+# Phase 0B: Backend API Architecture Planning
+
+**Status:** 🚧 IN PROGRESS
+
+**Goal:** Build the absolute bare bones MVP backend - users, groups, voice messages, and Play All. Nothing more.
+
+**See:** [MVP-Bare-Bones-Definition.md](./MVP-Bare-Bones-Definition.md) for what we're actually building.
+
+---
+
+## Overview
+
+Voice messaging app backend - **MVP focus: users can send voice messages to groups and play them all chronologically.**
+
+**MVP Tech Stack (Simplified):**
+- Node.js + Express (single monolith)
+- MongoDB Atlas (managed, zero ops)
+- AWS S3 (for audio files)
+- APNs (push notifications)
+
+**Post-MVP (Not Now):**
+- ~~AWS SQS~~ - Not needed for MVP
+- ~~OpenAI Whisper API~~ - Transcription is post-MVP
+- ~~Redis~~ - No caching layer for MVP
+- ~~Microservices~~ - Monolith only
+
+---
+
+## Architecture Decisions Needed
+
+### 1. Deployment Strategy
+
+**Options:**
+- [ ] **Option A:** Monolithic Express app on ECS Fargate
+- [ ] **Option B:** Separate microservices (API + Transcription Worker)
+- [ ] **Option C:** API on ECS + Transcription on Lambda
+
+**Questions:**
+- Should transcription be a separate service or integrated?
+- Do we need multiple ECS tasks or one?
+- What about scaling strategy?
+
+**Decision:** _TBD_
+
+---
+
+### 2. Database Choice
+
+**Options:**
+- [ ] **Option A:** MongoDB Atlas (managed, easier)
+- [ ] **Option B:** AWS DocumentDB (AWS-native)
+- [ ] **Option C:** PostgreSQL (relational)
+
+**Questions:**
+- How important is AWS-native vs ease of use?
+- What's the cost difference for MVP scale?
+- Do we need multi-region?
+
+**Decision:** _TBD_
+
+---
+
+### 3. Caching Layer
+
+**Question:** Do we actually need Redis for MVP?
+
+**Use Cases to Consider:**
+- [ ] Session storage (or use JWT?)
+- [ ] API response caching (or use API Gateway caching?)
+- [ ] Rate limiting (or use API Gateway?)
+- [ ] Temporary data storage
+
+**Decision:** _TBD_
+
+---
+
+## API Endpoints
+
+### Authentication
+
+**✅ DECISION: Using Firebase Authentication for phone verification**
+
+#### POST /auth/register
+**Purpose:** Register new user after Firebase phone verification
+
+**Request:**
+```json
+{
+  "firebaseToken": "firebase-id-token",
+  "displayName": "John Doe"
+}
+```
+
+**Response:**
+```json
+{
+  "userID": "uuid",
+  "token": "jwt-token",
+  "user": {
+    "phoneNumber": "+1234567890",
+    "displayName": "John Doe"
+  }
+}
+```
+
+**Flow:**
+1. iOS app handles Firebase phone verification (fully managed)
+2. Firebase returns ID token to client
+3. Client sends Firebase token to our backend
+4. Backend verifies Firebase token with Firebase Admin SDK
+5. Backend creates user in our database (if new)
+6. Backend issues our own JWT for API access
+
+---
+
+#### POST /auth/login
+**Purpose:** Login existing user (same as register - Firebase handles it)
+
+**Request:**
+```json
+{
+  "firebaseToken": "firebase-id-token"
+}
+```
+
+**Response:**
+```json
+{
+  "userID": "uuid",
+  "token": "jwt-token",
+  "user": { ... }
+}
+```
+
+**Note:** Firebase handles all phone verification, code sending, rate limiting, and security. We just verify their token and issue our own JWT.
+
+---
+
+### Groups
+
+#### GET /groups
+**Purpose:** Get all groups for current user
+
+**Response:**
+```json
+{
+  "groups": [
+    {
+      "groupID": "uuid",
+      "name": "Family",
+      "members": [...],
+      "unreadCount": 5,
+      "lastMessage": {...}
+    }
+  ]
+}
+```
+
+**Questions:**
+- Pagination needed?
+- Include member details or just IDs?
+- How to calculate unread count efficiently?
+
+---
+
+#### POST /groups
+**Purpose:** Create new group
+
+**Request:**
+```json
+{
+  "name": "Family",
+  "memberPhoneNumbers": ["+1234567890", "+0987654321"]
+}
+```
+
+**Questions:**
+- Can you add users who haven't registered yet?
+- Group size limits?
+- Who is admin by default?
+
+---
+
+#### GET /groups/:id
+**Purpose:** Get group details
+
+---
+
+#### POST /groups/:id/members
+**Purpose:** Add member to group
+
+**Questions:**
+- Who can add members?
+- Invitation flow vs auto-add?
+
+---
+
+#### DELETE /groups/:id/members/:userId
+**Purpose:** Remove member from group
+
+**Questions:**
+- Who can remove members?
+- Can you leave your own group?
+
+---
+
+### Messages
+
+#### POST /messages/upload
+**Purpose:** Get signed S3 URL for audio upload
+
+**Request:**
+```json
+{
+  "groupID": "uuid",
+  "fileName": "audio.aac",
+  "contentType": "audio/aac",
+  "duration": 120
+}
+```
+
+**Response:**
+```json
+{
+  "uploadURL": "https://s3-presigned-url...",
+  "audioURL": "https://cdn-url/...",
+  "messageID": "uuid"
+}
+```
+
+**Questions:**
+- Generate messageID before or after upload?
+- Presigned URL expiration time?
+- How to handle failed uploads?
+- Should we validate file size/type?
+
+---
+
+#### POST /messages
+**Purpose:** Create message record after audio upload
+
+**Request:**
+```json
+{
+  "messageID": "uuid",
+  "groupID": "uuid",
+  "audioURL": "string",
+  "duration": 120
+}
+```
+
+**Response:**
+```json
+{
+  "message": {
+    "messageID": "uuid",
+    "timestamp": "...",
+    "expiresAt": "...",
+    "transcript": { "status": "pending" }
+  }
+}
+```
+
+**Questions:**
+- Should this be one endpoint or two-step (presigned URL + create)?
+- How to handle race conditions?
+- Idempotency?
+
+---
+
+#### GET /groups/:groupId/messages
+**Purpose:** Get all messages in a group
+
+**Query Params:**
+- `limit` - pagination
+- `before` - timestamp for pagination
+- `onlyUnheard` - filter to unheard messages
+
+**Questions:**
+- Default pagination size?
+- Include expired messages or filter them out?
+- Sort order (newest first vs oldest first)?
+
+---
+
+#### GET /groups/:groupId/unheard
+**Purpose:** Get unheard messages for "Play All" feature
+
+**Response:**
+```json
+{
+  "messages": [...],
+  "totalCount": 5,
+  "totalDuration": 480
+}
+```
+
+**Questions:**
+- Pre-calculate total duration or compute on-demand?
+- Cache this response?
+
+---
+
+#### PUT /messages/:id/played
+**Purpose:** Mark message as played by current user
+
+**Questions:**
+- Update on play start or play completion?
+- Track partial plays?
+- Idempotent?
+
+---
+
+### Notifications
+
+#### POST /notifications/register
+**Purpose:** Register device token for push notifications
+
+**Request:**
+```json
+{
+  "deviceToken": "apns-token",
+  "platform": "ios"
+}
+```
+
+**Questions:**
+- Support multiple devices per user?
+- How to handle token refresh?
+- Token expiration/cleanup?
+
+---
+
+## Data Models
+
+### User Schema
+
+```javascript
+{
+  _id: ObjectId,
+  userID: UUID (indexed),
+  phoneNumber: String (unique, indexed),
+  displayName: String,
+  deviceTokens: [
+    {
+      token: String,
+      platform: String, // "ios"
+      registeredAt: Date,
+      lastUsed: Date
+    }
+  ],
+  createdAt: Date,
+  updatedAt: Date
+}
+```
+
+**Questions:**
+- Store phone number hashed or plain?
+- Profile picture for MVP?
+- Additional user metadata needed?
+
+**Indexes:**
+- `userID` (unique)
+- `phoneNumber` (unique)
+
+---
+
+### Group Schema
+
+```javascript
+{
+  _id: ObjectId,
+  groupID: UUID (indexed),
+  name: String,
+  createdBy: ObjectId (ref: User),
+  members: [
+    {
+      userID: ObjectId (ref: User),
+      role: String, // "admin" | "member"
+      joinedAt: Date
+    }
+  ],
+  createdAt: Date,
+  updatedAt: Date
+}
+```
+
+**Questions:**
+- Multiple admins or single admin?
+- Group avatar for MVP?
+- Maximum group size?
+
+**Indexes:**
+- `groupID` (unique)
+- `members.userID` (for finding user's groups)
+
+---
+
+### VoiceMessage Schema
+
+```javascript
+{
+  _id: ObjectId,
+  messageID: UUID (indexed),
+  groupID: UUID (indexed, ref: Group),
+  senderID: ObjectId (ref: User),
+  audioURL: String, // Signed URL or permanent?
+  duration: Number, // seconds
+  timestamp: Date (indexed),
+  expiresAt: Date (indexed, TTL),
+  transcript: {
+    text: String,
+    status: String, // "pending" | "completed" | "failed"
+    processedAt: Date
+  },
+  playedBy: [ObjectId], // Array of user IDs who have played it
+  createdAt: Date
+}
+```
+
+**Questions:**
+- Store S3 key or full URL?
+- Regenerate signed URLs on-demand?
+- How to track "played by" efficiently?
+- Should playedBy be a separate collection for large groups?
+
+**Indexes:**
+- `messageID` (unique)
+- `groupID + timestamp` (compound, for chronological retrieval)
+- `expiresAt` (TTL index for auto-deletion)
+- `groupID + playedBy` (for unheard queries)
+
+---
+
+## Job Queue Architecture
+
+### Transcription Queue
+
+**When to Queue:**
+- After message record is created
+
+**Worker Process:**
+```javascript
+// Pseudo-code
+async function processTranscription(job) {
+  const { messageID, audioURL } = job.data;
+
+  // 1. Download audio from S3
+  // 2. Send to OpenAI Whisper API
+  // 3. Update message with transcript
+  // 4. Handle failures (retry logic)
+}
+```
+
+**Questions:**
+- How many worker processes?
+- Retry logic (how many times? exponential backoff?)
+- Dead letter queue for failed jobs?
+- Should we batch transcriptions?
+- Cost optimization - can we wait and batch process?
+
+**Decision: Lambda vs ECS Worker?**
+- [ ] Lambda function (triggered by SQS)
+- [ ] ECS worker process (long-running)
+
+---
+
+## Push Notification Strategy
+
+### When to Send Notifications
+
+**Trigger:** New message created
+
+**Notification Payload:**
+```javascript
+{
+  aps: {
+    alert: {
+      title: "John Doe (Family)",
+      body: message.transcript.text || "Sent a voice message"
+    },
+    sound: "default",
+    badge: unreadCount
+  },
+  data: {
+    messageID: "...",
+    groupID: "...",
+    type: "new_message"
+  }
+}
+```
+
+**Questions:**
+- Send notification before or after transcript is ready?
+- Fallback message if transcript pending?
+- Notification grouping/threading?
+- Silent notifications for background updates?
+
+---
+
+## File Upload Flow
+
+### Current Plan (Two-Step)
+
+```
+1. Client → POST /messages/upload
+   ← Server returns presigned S3 URL + messageID
+
+2. Client → PUT to S3 presigned URL (direct upload)
+
+3. Client → POST /messages (create message record)
+
+4. Server → Queue transcription job
+
+5. Server → Send push notifications
+```
+
+**Questions:**
+- How to handle upload failures between steps?
+- Cleanup orphaned S3 files?
+- Should we use multipart upload for large files?
+- Rate limiting on upload requests?
+
+---
+
+## Authentication & Authorization
+
+### ✅ Firebase + JWT Strategy
+
+**Flow:**
+1. Client authenticates with Firebase (phone verification)
+2. Client receives Firebase ID token
+3. Client exchanges Firebase token for our JWT
+4. Client uses our JWT for all API requests
+
+**Our JWT Contents:**
+```json
+{
+  "userID": "uuid",
+  "phoneNumber": "+1234567890",
+  "iat": 1234567890,
+  "exp": 1234567890  // 30 days
+}
+```
+
+**Why this hybrid approach?**
+- Firebase handles complex phone verification (free, secure, managed)
+- Our JWT for API access (simpler, stateless, no Firebase dependency on every request)
+- Best of both worlds for MVP
+
+### Authorization Rules
+
+**Groups:**
+- Can only view/message groups you're a member of
+- Only admin can add/remove members (or any member?)
+
+**Messages:**
+- Can only send to groups you're in
+- Can only mark messages as played for yourself
+
+**Questions:**
+- Middleware structure for auth checks?
+- How to efficiently check group membership?
+
+---
+
+## Error Handling
+
+### Error Response Format
+
+```json
+{
+  "error": {
+    "code": "INVALID_PHONE_NUMBER",
+    "message": "Phone number format is invalid",
+    "details": {}
+  }
+}
+```
+
+**Error Codes Needed:**
+- Authentication errors
+- Authorization errors
+- Validation errors
+- Resource not found errors
+- Rate limiting errors
+- Service unavailable errors
+
+**Questions:**
+- How detailed should error messages be?
+- Different messages for dev vs production?
+- Error logging/monitoring strategy?
+
+---
+
+## API Versioning
+
+**Question:** Do we need API versioning for MVP?
+
+**Options:**
+- [ ] No versioning (move fast, breaking changes OK)
+- [ ] URL versioning (`/v1/groups`)
+- [ ] Header versioning (`API-Version: 1`)
+
+**Decision:** _TBD_
+
+---
+
+## Rate Limiting
+
+**Endpoints to Rate Limit:**
+- [ ] Auth endpoints (prevent brute force)
+- [ ] File upload endpoints (prevent abuse)
+- [ ] Message sending (prevent spam)
+
+**Questions:**
+- Use API Gateway rate limiting or implement in app?
+- Rate limit per user or per IP?
+- Different limits for different endpoints?
+
+**Decision:** _TBD_
+
+---
+
+## Environment Configuration
+
+**Config Needed:**
+```javascript
+{
+  PORT: 3000,
+  NODE_ENV: "development" | "production",
+
+  // Database
+  MONGODB_URI: "...",
+
+  // AWS
+  AWS_REGION: "us-east-1",
+  S3_BUCKET_NAME: "voice-messages-prod",
+  SQS_QUEUE_URL: "...",  // Post-MVP for transcription
+
+  // Auth
+  JWT_SECRET: "...",
+  FIREBASE_PROJECT_ID: "...",
+  FIREBASE_SERVICE_ACCOUNT: "..." // JSON or path to service account key
+
+  // External Services
+  OPENAI_API_KEY: "...",  // Post-MVP for transcription
+  APNS_KEY_ID: "...",
+  APNS_TEAM_ID: "...",
+  APNS_KEY: "..." // Should be in Secrets Manager
+
+  // Features
+  MESSAGE_EXPIRATION_HOURS: 48,
+  MAX_AUDIO_DURATION_SECONDS: 300
+}
+```
+
+**Questions:**
+- Use AWS Secrets Manager or Parameter Store?
+- Different configs per environment?
+- How to handle secrets in local development?
+
+---
+
+## Project Structure
+
+```
+backend/
+├── src/
+│   ├── index.js              # App entry point
+│   ├── config/
+│   │   └── index.js          # Configuration management
+│   ├── models/
+│   │   ├── User.js
+│   │   ├── Group.js
+│   │   └── VoiceMessage.js
+│   ├── routes/
+│   │   ├── auth.js
+│   │   ├── groups.js
+│   │   ├── messages.js
+│   │   └── notifications.js
+│   ├── middleware/
+│   │   ├── auth.js           # JWT verification
+│   │   ├── errorHandler.js
+│   │   └── validation.js
+│   ├── services/
+│   │   ├── s3Service.js      # S3 operations
+│   │   ├── sqsService.js     # Queue operations
+│   │   ├── apnsService.js    # Push notifications
+│   │   └── authService.js    # Phone verification
+│   ├── workers/
+│   │   └── transcriptionWorker.js
+│   └── utils/
+│       ├── logger.js
+│       └── validators.js
+├── tests/
+├── Dockerfile
+├── package.json
+└── README.md
+```
+
+**Questions:**
+- Use TypeScript or JavaScript?
+- Validation library (Joi? Zod? express-validator?)
+- ORM/ODM (Mongoose? Prisma? plain MongoDB driver?)
+- Testing strategy (unit tests? integration tests?)
+
+---
+
+## Deployment Considerations
+
+### Docker Container
+
+**Questions:**
+- Multi-stage build for optimization?
+- Base image (node:alpine vs node:slim)?
+- Health check endpoint needed?
+- How to handle graceful shutdown?
+
+### ECS Configuration
+
+**Questions:**
+- CPU/Memory allocation?
+- Number of tasks (auto-scaling)?
+- Load balancer needed?
+- Service discovery?
+
+---
+
+## Monitoring & Logging
+
+### Metrics to Track
+
+**Application Metrics:**
+- [ ] API request count by endpoint
+- [ ] Response times
+- [ ] Error rates
+- [ ] Message upload success/failure rates
+- [ ] Transcription job processing time
+- [ ] Push notification delivery rates
+
+**Business Metrics:**
+- [ ] Daily active users
+- [ ] Messages sent per day
+- [ ] Average message duration
+- [ ] "Play All" usage
+
+**Questions:**
+- Use CloudWatch only or add Datadog/New Relic?
+- Custom metrics or rely on built-in?
+- Alerting thresholds?
+
+### Logging Strategy
+
+**What to Log:**
+- All API requests (with sanitized data)
+- Errors and exceptions
+- Authentication events
+- Job processing events
+
+**Questions:**
+- Structured logging format (JSON)?
+- Log aggregation (CloudWatch Logs Insights)?
+- Log retention period?
+- PII handling in logs?
+
+---
+
+## Security Considerations
+
+### Data Security
+
+- [ ] Encrypt audio files in S3
+- [ ] Use HTTPS only
+- [ ] Sanitize user inputs
+- [ ] Protect against SQL/NoSQL injection
+- [ ] Rate limiting to prevent abuse
+- [ ] Validate file uploads (type, size)
+
+### Access Control
+
+- [ ] JWT token validation on all protected routes
+- [ ] Group membership verification
+- [ ] S3 presigned URLs with short expiration
+- [ ] Principle of least privilege for IAM roles
+
+**Questions:**
+- CORS configuration?
+- API key for mobile clients?
+- Audit logging for sensitive operations?
+
+---
+
+## Testing Strategy
+
+### Test Coverage Needed
+
+- [ ] Unit tests for business logic
+- [ ] Integration tests for API endpoints
+- [ ] End-to-end tests for critical flows
+- [ ] Load testing for scalability
+
+**Questions:**
+- Testing framework (Jest? Mocha? Vitest?)
+- Test database strategy (separate DB? mocking?)
+- CI/CD test automation?
+- Test coverage target percentage?
+
+---
+
+## Open Questions Summary
+
+1. ✅ **Auth:** Firebase Authentication (DECIDED)
+2. **Deployment:** Monolith vs microservices vs serverless?
+3. **Database:** MongoDB Atlas vs DocumentDB? (Leaning: Atlas for MVP)
+4. ❌ **Caching:** Do we need Redis for MVP? (Likely NO for bare-bones)
+5. ❌ **Transcription:** Lambda vs ECS worker? (POST-MVP)
+6. **Language:** TypeScript vs JavaScript?
+7. **ORM:** Mongoose vs Prisma vs plain driver?
+8. ❌ **API Versioning:** Yes or no for MVP? (Likely NO)
+
+---
+
+## Next Steps
+
+- [ ] Answer open questions
+- [ ] Design detailed API request/response schemas
+- [ ] Create sequence diagrams for critical flows
+- [ ] Prototype phone verification flow
+- [ ] Set up local development environment
+- [ ] Create first endpoint (health check)
+
+---
+
+**Last Updated:** November 11, 2025
