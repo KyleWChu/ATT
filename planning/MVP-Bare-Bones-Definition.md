@@ -1,0 +1,171 @@
+# MVP Definition - Bare Bones
+
+**Goal:** Get a working app in users' hands ASAP. No frills, no extras, just the core experience.
+
+---
+
+## What the MVP Does (Period.)
+
+### The Experience:
+1. **Users** can register with phone number
+2. **Groups** can be created and users added to them
+3. **Voice messages** can be recorded and sent to a group
+4. **Play All** plays all unheard messages chronologically, one after another
+5. Messages **expire after 48 hours** automatically
+
+### That's It.
+
+---
+
+## What's In (Minimum Viable)
+
+✅ Phone number registration (simplest method possible)
+✅ Create group with phone numbers
+✅ Record voice message (up to 5 min)
+✅ Send voice message to group
+✅ See list of groups
+✅ See messages in a group
+✅ **Play All** - continuous playback of unheard messages
+✅ Mark messages as played
+✅ 48-hour auto-deletion
+✅ Basic push notifications ("New message from X")
+
+---
+
+## What's Out (Post-MVP)
+
+❌ Transcription (nice to have, not blocking)
+❌ Individual message playback (Play All only for MVP)
+❌ Message seeking/scrubbing
+❌ Playback speed control
+❌ Waveform visualization
+❌ Message reactions or replies
+❌ Read receipts
+❌ Typing indicators
+❌ User profiles/avatars
+❌ Group avatars
+❌ Search functionality
+❌ Message forwarding
+❌ Edit group settings
+❌ Remove members from group
+❌ Fancy animations
+❌ Dark mode (pick one mode)
+❌ Offline mode (requires network)
+❌ Background playback (lock screen controls)
+❌ Share extension
+❌ Widgets
+
+---
+
+## Technical Decisions for Speed
+
+### Backend:
+- **Monolith** - One Express app, no microservices
+- **MongoDB Atlas** - Managed, no ops overhead
+- **No Redis** - Skip caching layer for MVP
+- **Lambda for transcription** - If we add it later (post-MVP)
+- **Direct S3 upload** - Presigned URLs, no API proxy
+- **JWT auth** - Stateless, simple
+- **Basic APNs** - Simple push only
+
+### iOS:
+- **Simple SwiftUI** - No fancy architecture patterns
+- **UserDefaults** - No Core Data complexity
+- **No local caching** - Stream audio on-demand
+- **No background playback** - Foreground only
+- **Light mode only** - One theme
+- **iOS 17+** - Latest only, no backwards compat
+
+### Infrastructure:
+- **Single ECS Fargate task** - No auto-scaling yet
+- **Single region** - us-east-1 only
+- **No CDN** - Direct S3 access (add CloudFront later if needed)
+- **No monitoring dashboards** - Basic CloudWatch logs only
+- **Manual deployments** - No CI/CD initially
+
+---
+
+## The MVP User Flow
+
+```
+1. Open app
+   ↓
+2. Enter phone number
+   ↓
+3. Enter verification code
+   ↓
+4. See group list (empty)
+   ↓
+5. Create group "Family" with 2 phone numbers
+   ↓
+6. Tap into group
+   ↓
+7. Tap record button
+   ↓
+8. Record message "Hey everyone!"
+   ↓
+9. Tap send
+   ↓
+10. Message appears in group
+    ↓
+11. Other user opens app
+    ↓
+12. Sees group with "1 new message"
+    ↓
+13. Taps "Play All"
+    ↓
+14. Message plays
+    ↓
+15. Done.
+```
+
+**If this works, we have an MVP.** 🎯
+
+---
+
+## Success Criteria
+
+**MVP is done when:**
+- [ ] I can send a voice message to a friend
+- [ ] Friend gets notification
+- [ ] Friend can play the message
+- [ ] Message disappears after 48 hours
+- [ ] No crashes
+
+**That's the bar.** Everything else is post-MVP.
+
+---
+
+## Timeline Target
+
+**2-3 weeks** for bare bones MVP if we stay disciplined and don't add extras.
+
+**Week 1:**
+- Backend API (auth, groups, messages)
+- Basic infrastructure (VPC, ECS, S3, DB)
+
+**Week 2:**
+- iOS app (auth, groups, recording, Play All)
+- Push notifications
+
+**Week 3:**
+- Bug fixes
+- Deploy to TestFlight
+- Test with real users
+
+---
+
+## Questions for MVP (Only These Matter)
+
+1. Phone verification provider? (Twilio? AWS SNS?)
+2. Individual playback or Play All only? (Recommend: **Play All only**)
+3. Need transcription for MVP? (Recommend: **No**)
+4. Store audio after 48h for debugging? (Recommend: **No**)
+
+**Every other question can wait.**
+
+---
+
+**Remember:** Working app in hands > Perfect app in planning.
+
+**Last Updated:** November 11, 2025

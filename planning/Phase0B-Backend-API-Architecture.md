@@ -1,21 +1,28 @@
 # Phase 0B: Backend API Architecture Planning
 
 **Status:** 🚧 IN PROGRESS
-**Goal:** Define detailed backend architecture before building infrastructure
+
+**Goal:** Build the absolute bare bones MVP backend - users, groups, voice messages, and Play All. Nothing more.
+
+**See:** [MVP-Bare-Bones-Definition.md](./MVP-Bare-Bones-Definition.md) for what we're actually building.
 
 ---
 
 ## Overview
 
-Voice messaging app backend - asynchronous messaging with voice recordings, automatic transcription, and push notifications.
+Voice messaging app backend - **MVP focus: users can send voice messages to groups and play them all chronologically.**
 
-**Core Tech Stack:**
-- Node.js + Express
-- MongoDB (for metadata)
+**MVP Tech Stack (Simplified):**
+- Node.js + Express (single monolith)
+- MongoDB Atlas (managed, zero ops)
 - AWS S3 (for audio files)
-- AWS SQS (for job queue)
-- OpenAI Whisper API (for transcription)
 - APNs (push notifications)
+
+**Post-MVP (Not Now):**
+- ~~AWS SQS~~ - Not needed for MVP
+- ~~OpenAI Whisper API~~ - Transcription is post-MVP
+- ~~Redis~~ - No caching layer for MVP
+- ~~Microservices~~ - Monolith only
 
 ---
 

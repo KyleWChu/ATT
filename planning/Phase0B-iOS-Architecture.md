@@ -1,21 +1,32 @@
 # Phase 0B: iOS Architecture Planning
 
 **Status:** 🚧 IN PROGRESS
-**Goal:** Define detailed iOS app architecture before implementation
+
+**Goal:** Build the absolute bare bones MVP iOS app - register, create groups, record/send messages, Play All chronologically. Nothing more.
+
+**See:** [MVP-Bare-Bones-Definition.md](./MVP-Bare-Bones-Definition.md) for what we're actually building.
 
 ---
 
 ## Overview
 
-Native iOS voice messaging app with SwiftUI, focusing on asynchronous voice communication with automatic transcription.
+Native iOS voice messaging app - **MVP focus: users can send voice messages to groups and play them all chronologically.**
 
-**Core Tech Stack:**
+**MVP Tech Stack (Simplified):**
 - Swift 5.9+
-- SwiftUI for UI
+- SwiftUI (simple architecture, no MVVM/TCA complexity)
 - AVFoundation for audio
 - URLSession for networking
 - UserNotifications for push
-- Core Data or plain files for local storage
+- UserDefaults for minimal local storage
+
+**Post-MVP (Not Now):**
+- ~~Core Data~~ - Too complex for MVP
+- ~~SwiftData~~ - Not needed yet
+- ~~Fancy architecture patterns~~ - Simple SwiftUI only
+- ~~Background playback~~ - Foreground only
+- ~~Local audio caching~~ - Stream on-demand
+- ~~Dark mode~~ - Light mode only
 
 ---
 
