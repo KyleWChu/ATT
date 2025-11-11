@@ -34,9 +34,9 @@
 
 ## What's Out (Post-MVP)
 
-❌ Transcription (nice to have, not blocking)
-❌ Individual message playback (Play All only for MVP)
-❌ Message seeking/scrubbing
+❌ **Transcription** (post-MVP, but keep data model ready for it)
+❌ **Individual message playback** (Play All only for MVP)
+❌ Message seeking/scrubbing within Play All
 ❌ Playback speed control
 ❌ Waveform visualization
 ❌ Message reactions or replies
@@ -63,8 +63,9 @@
 - **Monolith** - One Express app, no microservices
 - **MongoDB Atlas** - Managed, no ops overhead
 - **No Redis** - Skip caching layer for MVP
-- **Lambda for transcription** - If we add it later (post-MVP)
+- ~~**Lambda for transcription**~~ - Not in MVP (add post-launch)
 - **Direct S3 upload** - Presigned URLs, no API proxy
+- **S3 lifecycle: 48h hard delete** - No debugging retention
 - **Firebase Authentication** - Phone verification (free, managed)
 - **Firebase tokens + JWT** - Verify Firebase tokens, issue our own JWTs
 - **Basic APNs** - Simple push only
@@ -159,11 +160,26 @@
 ## Questions for MVP (Only These Matter)
 
 1. ✅ **Phone verification provider?** → **Firebase Authentication** (free, managed, 10K/mo free tier)
-2. Individual playback or Play All only? (Recommend: **Play All only**)
-3. Need transcription for MVP? (Recommend: **No**)
-4. Store audio after 48h for debugging? (Recommend: **No**)
+2. ✅ **Individual playback or Play All only?** → **Play All only** (individual playback post-MVP)
+3. ✅ **Need transcription for MVP?** → **No** (but design system to support it later - don't lock ourselves out)
+4. ✅ **Store audio after 48h for debugging?** → **No** (strict 48h deletion, no exceptions)
 
-**Every other question can wait.**
+**All core questions answered!** ✅
+
+---
+
+## Future-Proofing Notes
+
+**Transcription (Post-MVP):**
+- Keep `transcript` field in message data model (status: "pending" | "completed" | "failed")
+- Design allows adding transcription queue later without migration
+- Can add OpenAI Whisper integration + SQS queue when ready
+- Existing messages won't have transcripts, new ones will
+
+**Individual Playback (Post-MVP):**
+- iOS already has AVAudioPlayer code for recording preview
+- Easy to add "tap to play individual message" later
+- Play All is the hero feature, individual is enhancement
 
 ---
 
