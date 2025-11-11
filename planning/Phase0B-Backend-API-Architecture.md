@@ -90,15 +90,20 @@ Voice messaging app backend - **MVP focus: users can send voice messages to grou
 
 ### 3. Caching Layer
 
-**Question:** Do we actually need Redis for MVP?
+**Decision: ✅ No Redis for MVP**
 
-**Use Cases to Consider:**
-- [ ] Session storage (or use JWT?)
-- [ ] API response caching (or use API Gateway caching?)
-- [ ] Rate limiting (or use API Gateway?)
-- [ ] Temporary data storage
+**Why skip Redis:**
+- **JWT handles auth**: Stateless authentication, no session storage needed
+- **No performance problem yet**: MongoDB is fast enough for MVP scale
+- **No rate limiting needed yet**: Small user base, can add API Gateway rate limiting later if needed
+- **No temp storage needed**: Firebase handles verification codes, S3 handles file uploads
+- **Simpler infrastructure**: Fewer services to deploy, monitor, and debug
+- **Faster to ship**: No Redis setup, configuration, or learning curve
 
-**Decision:** _TBD_ (discussing next)
+**Future consideration:**
+- Add Redis post-MVP if performance testing shows caching needs
+- Useful for: API response caching, session invalidation, presence tracking ("who's online")
+- Can be added without major architectural changes
 
 ---
 
@@ -838,14 +843,19 @@ backend/
 
 ## Open Questions Summary
 
-1. ✅ **Auth:** Firebase Authentication (DECIDED)
-2. **Deployment:** Monolith vs microservices vs serverless?
-3. **Database:** MongoDB Atlas vs DocumentDB? (Leaning: Atlas for MVP)
-4. ❌ **Caching:** Do we need Redis for MVP? (Likely NO for bare-bones)
-5. ❌ **Transcription:** Lambda vs ECS worker? (POST-MVP)
+### Decided ✅
+1. ✅ **Auth:** Firebase Authentication
+2. ✅ **Deployment:** Monolithic Express app on ECS Fargate
+3. ✅ **Database:** MongoDB Atlas (managed)
+4. ✅ **Caching:** No Redis for MVP
+
+### Post-MVP ❌
+5. ❌ **Transcription:** Lambda vs ECS worker? (POST-MVP - no transcription in MVP)
+8. ❌ **API Versioning:** Yes or no for MVP? (Skip for MVP)
+
+### Still To Decide
 6. **Language:** TypeScript vs JavaScript?
 7. **ORM:** Mongoose vs Prisma vs plain driver?
-8. ❌ **API Versioning:** Yes or no for MVP? (Likely NO)
 
 ---
 
