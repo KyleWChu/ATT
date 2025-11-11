@@ -185,18 +185,33 @@ return { token, user };
     {
       "groupID": "uuid",
       "name": "Family",
-      "members": [...],
+      "members": [
+        {
+          "userID": "uuid",
+          "phoneNumber": "+1234567890"
+        }
+      ],
       "unreadCount": 5,
-      "lastMessage": {...}
+      "lastMessage": {
+        "messageID": "uuid",
+        "senderID": "uuid",
+        "timestamp": "2025-01-15T10:30:00Z"
+      }
     }
   ]
 }
 ```
 
-**Questions:**
-- Pagination needed?
-- Include member details or just IDs?
-- How to calculate unread count efficiently?
+**MVP Decisions:**
+- **No pagination**: Return all groups (users typically have <10 groups)
+- **Include basic member details**: userID and phoneNumber for display
+- **unreadCount calculation**: MongoDB query counts messages where current user NOT in `playedBy` array
+  ```javascript
+  const unreadCount = await Message.countDocuments({
+    groupID: group.groupID,
+    playedBy: { $ne: currentUserID }
+  });
+  ```
 
 ---
 
