@@ -113,41 +113,8 @@ Voice messaging app backend - **MVP focus: users can send voice messages to grou
 
 **✅ DECISION: Using Firebase Authentication for phone verification**
 
-#### POST /auth/register
-**Purpose:** Register new user after Firebase phone verification
-
-**Request:**
-```json
-{
-  "firebaseToken": "firebase-id-token",
-  "displayName": "John Doe"
-}
-```
-
-**Response:**
-```json
-{
-  "userID": "uuid",
-  "token": "jwt-token",
-  "user": {
-    "phoneNumber": "+1234567890",
-    "displayName": "John Doe"
-  }
-}
-```
-
-**Flow:**
-1. iOS app handles Firebase phone verification (fully managed)
-2. Firebase returns ID token to client
-3. Client sends Firebase token to our backend
-4. Backend verifies Firebase token with Firebase Admin SDK
-5. Backend creates user in our database (if new)
-6. Backend issues our own JWT for API access
-
----
-
-#### POST /auth/login
-**Purpose:** Login existing user (same as register - Firebase handles it)
+#### POST /auth
+**Purpose:** Authenticate user (register new users or login existing users)
 
 **Request:**
 ```json
@@ -161,11 +128,48 @@ Voice messaging app backend - **MVP focus: users can send voice messages to grou
 {
   "userID": "uuid",
   "token": "jwt-token",
-  "user": { ... }
+  "user": {
+    "phoneNumber": "+1234567890"
+  }
 }
 ```
 
-**Note:** Firebase handles all phone verification, code sending, rate limiting, and security. We just verify their token and issue our own JWT.
+**Flow:**
+1. iOS app handles Firebase phone verification (fully managed)
+2. Firebase returns ID token to client
+3. Client sends Firebase token to our backend
+4. Backend verifies Firebase token with Firebase Admin SDK
+5. Backend extracts phoneNumber from verified token
+6. Backend finds existing user OR creates new user (find-or-create pattern)
+7. Backend issues our own JWT for API access
+
+**Why single endpoint:**
+- Firebase already verified the user's identity
+- Backend doesn't need to know if it's "first time" or "returning"
+- Simpler client code (one code path)
+- Matches Firebase's recommended pattern
+
+**Implementation note:**
+```javascript
+// Pseudo-code
+const decodedToken = await admin.auth().verifyIdToken(firebaseToken);
+const phoneNumber = decodedToken.phoneNumber;
+
+// Find or create user
+let user = await User.findOne({ phoneNumber });
+if (!user) {
+  user = await User.create({ userID: uuid(), phoneNumber });
+}
+
+// Issue JWT
+const token = jwt.sign({ userID: user.userID }, SECRET);
+return { token, user };
+```
+
+**MVP Simplifications:**
+- No displayName on signup (can add later via profile update endpoint)
+- phoneNumber returned in response (confirms registration)
+- No separate register/login logic needed
 
 ---
 
