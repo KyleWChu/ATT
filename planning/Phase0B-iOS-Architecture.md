@@ -1,0 +1,989 @@
+# Phase 0B: iOS Architecture Planning
+
+**Status:** 🚧 IN PROGRESS
+**Goal:** Define detailed iOS app architecture before implementation
+
+---
+
+## Overview
+
+Native iOS voice messaging app with SwiftUI, focusing on asynchronous voice communication with automatic transcription.
+
+**Core Tech Stack:**
+- Swift 5.9+
+- SwiftUI for UI
+- AVFoundation for audio
+- URLSession for networking
+- UserNotifications for push
+- Core Data or plain files for local storage
+
+---
+
+## Architecture Decisions Needed
+
+### 1. Architecture Pattern
+
+**Options:**
+- [ ] **MVVM** (Model-View-ViewModel) - Standard with SwiftUI
+- [ ] **TCA** (The Composable Architecture) - More complex, testable
+- [ ] **Simple SwiftUI** (Views + Services) - Fastest for MVP
+
+**Questions:**
+- How important is testability vs speed?
+- Team experience with patterns?
+- Complexity trade-offs?
+
+**Decision:** _TBD_
+
+---
+
+### 2. Data Persistence
+
+**Options:**
+- [ ] **Core Data** - Full ORM, complex
+- [ ] **SwiftData** - New iOS 17+, simpler
+- [ ] **Realm** - Third-party, good for sync
+- [ ] **File System + UserDefaults** - Simplest for MVP
+
+**Questions:**
+- How much data to store locally?
+- Offline support required for MVP?
+- iOS version target (17+ or earlier)?
+
+**What to Store:**
+- [ ] User profile
+- [ ] Group list
+- [ ] Message metadata (recent messages only?)
+- [ ] Cached audio files
+- [ ] Playback state
+
+**Decision:** _TBD_
+
+---
+
+### 3. Network Layer
+
+**Options:**
+- [ ] **URLSession** directly (built-in, simple)
+- [ ] **Alamofire** (popular library, more features)
+- [ ] **async/await** with URLSession (modern Swift)
+
+**Decision:** _TBD - likely URLSession with async/await_
+
+---
+
+### 4. Audio Caching Strategy
+
+**Questions:**
+- Cache all audio files or stream?
+- How much disk space to allow?
+- Cache eviction strategy (LRU, time-based)?
+- Pre-download for "Play All"?
+
+**Decision:** _TBD_
+
+---
+
+## App Structure
+
+### Project Organization
+
+```
+VoiceApp/
+├── VoiceApp.swift              # App entry point
+├── Models/
+│   ├── User.swift
+│   ├── Group.swift
+│   ├── VoiceMessage.swift
+│   └── APIModels.swift         # Request/response types
+├── Views/
+│   ├── Auth/
+│   │   ├── LoginView.swift
+│   │   ├── PhoneVerificationView.swift
+│   │   └── OnboardingView.swift
+│   ├── Groups/
+│   │   ├── GroupListView.swift
+│   │   ├── CreateGroupView.swift
+│   │   └── GroupSettingsView.swift
+│   ├── Messages/
+│   │   ├── GroupChatView.swift
+│   │   ├── MessageRowView.swift
+│   │   ├── RecordingView.swift
+│   │   └── PlayAllView.swift
+│   └── Shared/
+│       └── Components/
+├── ViewModels/
+│   ├── AuthViewModel.swift
+│   ├── GroupListViewModel.swift
+│   ├── GroupChatViewModel.swift
+│   ├── RecordingViewModel.swift
+│   └── PlayAllViewModel.swift
+├── Services/
+│   ├── APIClient.swift
+│   ├── AuthService.swift
+│   ├── AudioRecorder.swift
+│   ├── AudioPlayer.swift
+│   ├── AudioCache.swift
+│   ├── NotificationManager.swift
+│   └── KeychainManager.swift
+├── Utils/
+│   ├── Extensions/
+│   ├── Constants.swift
+│   └── Logger.swift
+└── Resources/
+    ├── Assets.xcassets
+    └── Info.plist
+```
+
+**Questions:**
+- Use single target or modularize?
+- Swift Package Manager for dependencies?
+- Folder structure preferences?
+
+---
+
+## Data Models
+
+### User Model
+
+```swift
+struct User: Codable, Identifiable {
+    let id: String  // userID from backend
+    let phoneNumber: String
+    var displayName: String
+    let createdAt: Date
+
+    // Local only
+    var deviceToken: String?
+}
+```
+
+**Questions:**
+- Profile picture for MVP?
+- User settings to store locally?
+
+---
+
+### Group Model
+
+```swift
+struct Group: Codable, Identifiable {
+    let id: String  // groupID
+    var name: String
+    let createdBy: String  // userID
+    var members: [GroupMember]
+    let createdAt: Date
+
+    // Computed/local
+    var unreadCount: Int = 0
+    var lastMessage: VoiceMessage?
+}
+
+struct GroupMember: Codable, Identifiable {
+    let id: String  // userID
+    let displayName: String
+    let phoneNumber: String
+    let role: MemberRole
+    let joinedAt: Date
+}
+
+enum MemberRole: String, Codable {
+    case admin
+    case member
+}
+```
+
+**Questions:**
+- Cache full member details or fetch on-demand?
+- Group avatars for MVP?
+
+---
+
+### VoiceMessage Model
+
+```swift
+struct VoiceMessage: Codable, Identifiable {
+    let id: String  // messageID
+    let groupID: String
+    let senderID: String
+    let senderName: String  // Denormalized for display
+    let audioURL: URL
+    let duration: TimeInterval
+    let timestamp: Date
+    let expiresAt: Date
+    var transcript: Transcript
+    var isPlayedByMe: Bool
+
+    // Local only
+    var localAudioURL: URL?  // Cached file path
+    var isDownloading: Bool = false
+    var downloadProgress: Double = 0.0
+}
+
+struct Transcript: Codable {
+    var text: String?
+    var status: TranscriptStatus
+}
+
+enum TranscriptStatus: String, Codable {
+    case pending
+    case completed
+    case failed
+}
+```
+
+**Questions:**
+- Store played state locally or rely on backend?
+- How to handle partial downloads?
+
+---
+
+## Core User Flows
+
+### 1. Onboarding & Authentication
+
+#### Flow:
+```
+1. LaunchView
+   ↓
+2. Check if logged in (keychain has token)
+   ├─ YES → GroupListView
+   └─ NO → LoginView
+       ↓
+3. Enter phone number
+   ↓
+4. PhoneVerificationView (enter code)
+   ↓
+5. Store token in keychain
+   ↓
+6. GroupListView
+```
+
+**Questions:**
+- Biometric auth (Face ID/Touch ID)?
+- Remember me / auto-login?
+- Token refresh logic?
+- Onboarding screens (tutorial)?
+
+**UI Components Needed:**
+- Phone number input field (formatted)
+- Verification code input (6 digits)
+- Loading states
+- Error messages
+
+---
+
+### 2. Group List
+
+#### View Structure:
+```swift
+GroupListView
+├── Navigation bar
+│   ├── Title: "Groups"
+│   └── + button (create group)
+├── List of GroupRowView
+│   ├── Group name
+│   ├── Last message preview
+│   ├── Timestamp
+│   ├── Unread badge
+│   └── "Play All" indicator
+└── Pull-to-refresh
+```
+
+**Questions:**
+- Sort order (most recent message first)?
+- Show groups with no messages?
+- Archive/hide groups feature?
+- Search/filter groups?
+
+**State Management:**
+```swift
+@StateObject var viewModel = GroupListViewModel()
+
+class GroupListViewModel: ObservableObject {
+    @Published var groups: [Group] = []
+    @Published var isLoading = false
+    @Published var errorMessage: String?
+
+    func loadGroups() async { }
+    func createGroup(name: String, members: [String]) async { }
+    func refreshGroups() async { }
+}
+```
+
+---
+
+### 3. Group Chat View
+
+#### View Structure:
+```swift
+GroupChatView
+├── Navigation bar
+│   ├── Group name
+│   └── Settings button
+├── "Play All" banner (if unheard messages)
+│   ├── "Play All (8 min)" button
+│   └── Unread count
+├── Message list (ScrollView)
+│   └── MessageRowView (for each message)
+│       ├── Sender name
+│       ├── Duration
+│       ├── Play button
+│       ├── Waveform placeholder
+│       ├── Transcript (if available)
+│       ├── Timestamp
+│       └── Expiration indicator
+└── Record button (floating)
+```
+
+**Questions:**
+- Reverse chronological or chronological order?
+- Show expired messages (grayed out)?
+- Visual indicator for "played" messages?
+- Infinite scroll or load all?
+
+**State Management:**
+```swift
+@StateObject var viewModel = GroupChatViewModel(groupID: groupID)
+
+class GroupChatViewModel: ObservableObject {
+    @Published var messages: [VoiceMessage] = []
+    @Published var isLoading = false
+    @Published var isRecording = false
+
+    func loadMessages() async { }
+    func sendMessage(audioURL: URL) async { }
+    func playMessage(_ message: VoiceMessage) { }
+    func markAsPlayed(_ messageID: String) async { }
+}
+```
+
+---
+
+### 4. Recording Flow
+
+#### Flow:
+```
+1. Tap record button
+   ↓
+2. RecordingView (modal)
+   ├── Timer display
+   ├── Waveform visualization (optional)
+   ├── Cancel button
+   └── Stop/Send button
+   ↓
+3. On stop → preview
+   ├── Play preview
+   ├── Re-record
+   └── Send
+   ↓
+4. Upload to S3
+   ├── Show progress
+   ├── Allow background upload
+   └── Handle errors
+   ↓
+5. Create message record
+   ↓
+6. Dismiss modal
+   ↓
+7. Message appears in chat
+```
+
+**Questions:**
+- Allow pause/resume recording?
+- Waveform visualization for MVP?
+- Preview before sending?
+- Max recording length (5 min)?
+- Audio quality/compression settings?
+
+**Audio Settings:**
+```swift
+let audioSettings: [String: Any] = [
+    AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
+    AVSampleRateKey: 44100,
+    AVNumberOfChannelsKey: 1,
+    AVEncoderAudioQualityKey: AVAudioQuality.medium.rawValue,
+    AVEncoderBitRateKey: 32000  // 32 kbps
+]
+```
+
+**State Management:**
+```swift
+class RecordingViewModel: ObservableObject {
+    @Published var isRecording = false
+    @Published var recordingTime: TimeInterval = 0
+    @Published var audioURL: URL?
+    @Published var uploadProgress: Double = 0
+
+    private var audioRecorder: AVAudioRecorder?
+
+    func startRecording() { }
+    func stopRecording() { }
+    func uploadAndSend(to groupID: String) async { }
+}
+```
+
+---
+
+### 5. Individual Message Playback
+
+#### Flow:
+```
+1. Tap message play button
+   ↓
+2. Check if audio cached
+   ├─ YES → Play immediately
+   └─ NO → Download from S3
+       └─ Show progress
+   ↓
+3. Play audio
+   ├── Update UI (playing state)
+   ├── Show progress bar
+   └── Allow pause/seek
+   ↓
+4. On completion
+   ├── Mark as played (API call)
+   └── Reset UI
+```
+
+**Questions:**
+- Auto-play next message?
+- Playback speed control (MVP skip)?
+- Seek/scrub functionality?
+- Lock screen controls (MVP skip)?
+
+**State Management:**
+```swift
+class AudioPlayer: ObservableObject {
+    @Published var isPlaying = false
+    @Published var currentTime: TimeInterval = 0
+    @Published var duration: TimeInterval = 0
+
+    private var player: AVAudioPlayer?
+
+    func play(message: VoiceMessage) async { }
+    func pause() { }
+    func stop() { }
+}
+```
+
+---
+
+### 6. Play All Feature (Key Feature!)
+
+#### Flow:
+```
+1. User opens group with unheard messages
+   ↓
+2. Banner shows "Play All (8 min)" button
+   ↓
+3. Tap Play All
+   ↓
+4. Fetch unheard messages from API
+   ↓
+5. Download first 2-3 messages
+   ↓
+6. PlayAllView (modal or full screen)
+   ├── Current message display
+   │   ├── Sender name
+   │   ├── Transcript
+   │   └── Progress indicator
+   ├── "Playing 3 of 5" label
+   ├── Overall progress bar
+   ├── Skip forward/back buttons
+   └── Stop button
+   ↓
+7. Create AVQueuePlayer with all messages
+   ↓
+8. Auto-play with 0.5s pause between messages
+   ↓
+9. Mark each as played when finished
+   ↓
+10. On completion or stop
+    ↓
+11. Return to GroupChatView
+```
+
+**Questions:**
+- Full screen or modal?
+- Show transcript during playback?
+- Background playback (lock screen)?
+- Handle interruptions (phone calls)?
+- Pre-download all or stream?
+
+**State Management:**
+```swift
+class PlayAllViewModel: ObservableObject {
+    @Published var messages: [VoiceMessage] = []
+    @Published var currentIndex = 0
+    @Published var isPlaying = false
+    @Published var currentTime: TimeInterval = 0
+    @Published var totalDuration: TimeInterval = 0
+
+    private var queuePlayer: AVQueuePlayer?
+
+    func startPlayAll(messages: [VoiceMessage]) async { }
+    func skipForward() { }
+    func skipBackward() { }
+    func stop() { }
+
+    private func markAsPlayed(_ messageID: String) async { }
+}
+```
+
+**AVQueuePlayer Implementation:**
+```swift
+func createQueuePlayer(messages: [VoiceMessage]) {
+    let playerItems = messages.compactMap { message in
+        guard let url = message.localAudioURL else { return nil }
+        return AVPlayerItem(url: url)
+    }
+
+    queuePlayer = AVQueuePlayer(items: playerItems)
+
+    // Observe when each item finishes
+    NotificationCenter.default.addObserver(
+        forName: .AVPlayerItemDidPlayToEndTime,
+        object: nil,
+        queue: .main
+    ) { [weak self] _ in
+        self?.onMessageFinished()
+    }
+}
+```
+
+---
+
+### 7. Push Notifications
+
+#### Notification Types:
+
+**1. New Message Notification:**
+```
+Title: "John Doe (Family)"
+Body: "Hey everyone, quick update..."
+Badge: 3
+Sound: default
+```
+
+**2. Handling:**
+```swift
+1. App closed → Tap notification → Open to group
+2. App background → Tap notification → Open to group
+3. App foreground → Show in-app banner
+```
+
+**Questions:**
+- Notification grouping by group?
+- Rich notifications (play button in notification)?
+- Critical alerts for important groups?
+- Notification settings per group?
+
+**Implementation:**
+```swift
+class NotificationManager: NSObject, ObservableObject {
+    func registerForNotifications() async { }
+    func handleNotification(_ userInfo: [AnyHashable: Any]) { }
+    func updateBadgeCount(_ count: Int) { }
+}
+
+// Handle deep links
+func handleNotification(messageID: String, groupID: String) {
+    // Navigate to specific group and message
+}
+```
+
+---
+
+## Services Layer
+
+### APIClient
+
+```swift
+class APIClient {
+    private let baseURL = "https://api.yourapp.com"
+    private let session = URLSession.shared
+
+    // Auth
+    func register(phoneNumber: String, displayName: String) async throws -> AuthResponse
+    func login(phoneNumber: String, code: String) async throws -> AuthResponse
+
+    // Groups
+    func fetchGroups() async throws -> [Group]
+    func createGroup(name: String, memberPhoneNumbers: [String]) async throws -> Group
+    func fetchGroup(id: String) async throws -> Group
+
+    // Messages
+    func fetchMessages(groupID: String) async throws -> [VoiceMessage]
+    func fetchUnheardMessages(groupID: String) async throws -> UnheardResponse
+    func getUploadURL(groupID: String, duration: TimeInterval) async throws -> UploadURLResponse
+    func createMessage(messageID: String, groupID: String, audioURL: String, duration: TimeInterval) async throws -> VoiceMessage
+    func markAsPlayed(messageID: String) async throws
+
+    // Notifications
+    func registerDeviceToken(_ token: String) async throws
+}
+```
+
+**Questions:**
+- Error handling strategy?
+- Retry logic for failed requests?
+- Request/response logging?
+- Token refresh handling?
+
+---
+
+### AudioRecorder
+
+```swift
+class AudioRecorder: NSObject, ObservableObject {
+    @Published var isRecording = false
+    @Published var recordingTime: TimeInterval = 0
+
+    private var audioRecorder: AVAudioRecorder?
+    private var timer: Timer?
+
+    func startRecording() throws { }
+    func stopRecording() -> URL? { }
+    func cancelRecording() { }
+
+    private func setupAudioSession() throws { }
+}
+```
+
+**Questions:**
+- Audio session configuration?
+- Handle interruptions (phone calls)?
+- Background recording?
+- File cleanup strategy?
+
+---
+
+### AudioPlayer
+
+```swift
+class AudioPlayer: NSObject, ObservableObject {
+    @Published var isPlaying = false
+    @Published var currentTime: TimeInterval = 0
+    @Published var duration: TimeInterval = 0
+
+    private var player: AVAudioPlayer?
+
+    func play(url: URL) throws { }
+    func pause() { }
+    func stop() { }
+    func seek(to time: TimeInterval) { }
+}
+```
+
+---
+
+### AudioCache
+
+```swift
+class AudioCache {
+    private let cacheDirectory: URL
+    private let maxCacheSize: Int64 = 100 * 1024 * 1024  // 100 MB
+
+    func cacheAudio(from url: URL, messageID: String) async throws -> URL
+    func getCachedAudio(messageID: String) -> URL?
+    func removeCachedAudio(messageID: String) throws
+    func clearExpiredCache() throws
+    func getCacheSize() -> Int64
+}
+```
+
+**Questions:**
+- Cache eviction policy (LRU, size-based, time-based)?
+- Pre-cache strategy for "Play All"?
+- Cache storage location (Caches vs Documents)?
+
+---
+
+### KeychainManager
+
+```swift
+class KeychainManager {
+    static let shared = KeychainManager()
+
+    func saveToken(_ token: String) throws
+    func getToken() -> String?
+    func deleteToken() throws
+
+    func saveUserID(_ userID: String) throws
+    func getUserID() -> String?
+}
+```
+
+---
+
+## UI/UX Considerations
+
+### Design Decisions
+
+**1. Theme:**
+- [ ] Light mode only
+- [ ] Dark mode only
+- [ ] Support both (Dynamic)
+
+**2. Colors:**
+- Primary color (brand)
+- Accent color (for CTAs)
+- Background colors
+- Text colors
+
+**3. Typography:**
+- System font or custom?
+- Font sizes for hierarchy
+
+**Questions:**
+- Custom design system or iOS defaults?
+- Animations and transitions?
+- Haptic feedback?
+
+---
+
+### Accessibility
+
+**Requirements:**
+- [ ] VoiceOver support
+- [ ] Dynamic Type (text scaling)
+- [ ] High contrast mode
+- [ ] Voice Control support
+- [ ] Transcript display (already planned)
+
+**Questions:**
+- Custom VoiceOver labels needed?
+- Alternative for audio-only content?
+
+---
+
+### Loading States
+
+**States to Handle:**
+- Initial load
+- Pull to refresh
+- Pagination loading
+- Message sending
+- Audio uploading
+- Audio downloading
+- Transcription pending
+
+**UI Patterns:**
+- Skeleton screens
+- Loading spinners
+- Progress indicators
+- Shimmer effects
+
+---
+
+### Error States
+
+**Errors to Handle:**
+- Network errors
+- Authentication errors
+- Upload failures
+- Playback errors
+- Recording errors
+- Permission denials
+
+**UI Patterns:**
+- Error alerts
+- Inline error messages
+- Retry buttons
+- Empty states
+
+---
+
+## Permissions
+
+### Required Permissions:
+
+**1. Microphone (NSMicrophoneUsageDescription):**
+```
+"VoiceApp needs access to your microphone to record voice messages."
+```
+
+**2. Notifications (UNUserNotificationCenter):**
+```
+"Get notified when you receive new voice messages from your groups."
+```
+
+**3. Contacts (Optional - for finding friends):**
+```
+"Find friends who are already using VoiceApp."
+```
+
+**Questions:**
+- When to request permissions (upfront or just-in-time)?
+- Graceful degradation if denied?
+- Re-prompt strategy if initially denied?
+
+---
+
+## App Lifecycle
+
+### Launch
+
+```swift
+@main
+struct VoiceApp: App {
+    @StateObject private var appState = AppState()
+
+    var body: some Scene {
+        WindowGroup {
+            ContentView()
+                .environmentObject(appState)
+                .onAppear {
+                    // Check auth state
+                    // Register for notifications
+                    // Setup audio session
+                }
+        }
+    }
+}
+```
+
+### Background & Foreground
+
+**Background Tasks:**
+- [ ] Upload queued messages
+- [ ] Download priority messages
+- [ ] Update badge counts
+- [ ] Refresh token if needed
+
+**Questions:**
+- Background fetch for new messages?
+- Background audio playback?
+- Background uploads (URLSession background configuration)?
+
+---
+
+## Local State Management
+
+### What State to Keep?
+
+**AppState (Global):**
+```swift
+class AppState: ObservableObject {
+    @Published var currentUser: User?
+    @Published var isAuthenticated = false
+    @Published var deviceToken: String?
+
+    // Active states
+    @Published var activeGroupID: String?
+    @Published var isRecording = false
+}
+```
+
+**Questions:**
+- Use SwiftUI Environment or manual injection?
+- Persist state to disk?
+- How to sync state across views?
+
+---
+
+## Testing Strategy
+
+### Test Coverage
+
+**Unit Tests:**
+- [ ] ViewModels (business logic)
+- [ ] Services (API client, audio handling)
+- [ ] Utilities (formatters, validators)
+
+**UI Tests:**
+- [ ] Critical flows (auth, recording, playback)
+- [ ] Navigation
+- [ ] Accessibility
+
+**Questions:**
+- XCTest or third-party (Quick/Nimble)?
+- Mocking strategy for API calls?
+- Test coverage target?
+- Snapshot testing for UI?
+
+---
+
+## Performance Optimization
+
+### Areas to Optimize
+
+**1. List Performance:**
+- Lazy loading with ScrollView
+- View recycling
+- Image/asset caching
+
+**2. Audio Performance:**
+- Pre-buffer for playback
+- Efficient compression
+- Background audio handling
+
+**3. Network:**
+- Request coalescing
+- Response caching
+- Retry with exponential backoff
+
+**Questions:**
+- Instruments profiling needed?
+- Memory usage limits?
+- Battery optimization priorities?
+
+---
+
+## Build & Distribution
+
+### Build Configuration
+
+**Debug:**
+- Development API endpoint
+- Verbose logging
+- Debug overlays
+
+**Release:**
+- Production API endpoint
+- Minimal logging
+- Optimizations enabled
+
+### App Store
+
+**Requirements:**
+- [ ] App icon (all sizes)
+- [ ] Launch screen
+- [ ] Screenshots (various devices)
+- [ ] App description
+- [ ] Privacy policy
+- [ ] Terms of service
+
+**Questions:**
+- TestFlight beta testing?
+- Phased release?
+- App Store Connect setup?
+
+---
+
+## Open Questions Summary
+
+1. **Architecture:** MVVM, TCA, or simple SwiftUI?
+2. **Persistence:** Core Data, SwiftData, or file-based?
+3. **Audio Caching:** How much to cache? Eviction strategy?
+4. **Background Playback:** Required for MVP or post-launch?
+5. **Permissions:** Upfront or just-in-time requests?
+6. **Testing:** What level of test coverage?
+7. **Design:** Custom or iOS default components?
+8. **iOS Version:** Target iOS 17+ or support older versions?
+
+---
+
+## Next Steps
+
+- [ ] Answer open questions
+- [ ] Create UI mockups/wireframes
+- [ ] Prototype recording and playback
+- [ ] Set up Xcode project structure
+- [ ] Implement authentication flow
+- [ ] Build basic group list and chat views
+
+---
+
+**Last Updated:** November 11, 2025
