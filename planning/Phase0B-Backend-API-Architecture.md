@@ -26,37 +26,65 @@ Voice messaging app backend - **MVP focus: users can send voice messages to grou
 
 ---
 
-## Architecture Decisions Needed
+## Architecture Decisions (Decided for MVP)
 
 ### 1. Deployment Strategy
 
-**Options:**
-- [ ] **Option A:** Monolithic Express app on ECS Fargate
-- [ ] **Option B:** Separate microservices (API + Transcription Worker)
-- [ ] **Option C:** API on ECS + Transcription on Lambda
+**Decision: ✅ Monolithic Express app on single ECS Fargate task**
 
-**Questions:**
-- Should transcription be a separate service or integrated?
-- Do we need multiple ECS tasks or one?
-- What about scaling strategy?
+**What this means:**
+- One Express.js application containing all backend logic
+- Single ECS Fargate task (no auto-scaling yet)
+- Single region: us-east-1
+- Manual deployments for MVP
+- All endpoints (auth, groups, messages, notifications) in one codebase
 
-**Decision:** _TBD_
+**Why monolith for MVP:**
+- **Faster development**: No inter-service communication overhead
+- **Simpler deployment**: One Docker image, one container
+- **Easier debugging**: All logs in one place, full stack traces
+- **No network overhead**: Function calls are in-memory, not HTTP
+- **Perfect for 2-3 week timeline**: Microservices add 1-2 weeks of setup
+
+**Future consideration:**
+- Can split into microservices post-MVP if scaling demands it
+- Example: Extract transcription service later when that feature is added
+- Monoliths can be refactored into microservices, but not the reverse
 
 ---
 
 ### 2. Database Choice
 
-**Options:**
-- [ ] **Option A:** MongoDB Atlas (managed, easier)
-- [ ] **Option B:** AWS DocumentDB (AWS-native)
-- [ ] **Option C:** PostgreSQL (relational)
+**Decision: ✅ MongoDB Atlas (managed)**
 
-**Questions:**
-- How important is AWS-native vs ease of use?
-- What's the cost difference for MVP scale?
-- Do we need multi-region?
+**What this means:**
+- MongoDB's official cloud hosting service
+- Free tier: 512MB storage (plenty for MVP)
+- Automatic backups, updates, security patches
+- 5-minute setup with connection string
 
-**Decision:** _TBD_
+**Why MongoDB Atlas:**
+- **Data model fit**: Your data is naturally document-shaped with nested arrays and objects
+  - Users have arrays of deviceTokens
+  - Groups have arrays of members
+  - Messages have nested transcript objects and playedBy arrays
+- **Flexible schema**: Add fields as you iterate without migrations
+- **Simple queries**: No joins needed for nested data (e.g., "find groups where user is member")
+- **Zero ops overhead**: Managed service means no server maintenance
+- **Free for MVP**: $0 cost until you scale past free tier
+- **Fast to ship**: Connection string → start coding
+
+**Why not DocumentDB:**
+- Not fully MongoDB compatible (will waste time debugging)
+- Minimum ~$200/month (vs free)
+- More complex AWS setup (VPC, subnets, security groups)
+- "AWS-native" benefit not worth the cost/complexity for MVP
+
+**Why not PostgreSQL:**
+- Rigid schema requires migrations for every change
+- Your nested data (arrays, objects) requires 6+ tables instead of 3 documents
+- Complex joins for simple queries
+- Slows down iteration speed
 
 ---
 
@@ -70,7 +98,7 @@ Voice messaging app backend - **MVP focus: users can send voice messages to grou
 - [ ] Rate limiting (or use API Gateway?)
 - [ ] Temporary data storage
 
-**Decision:** _TBD_
+**Decision:** _TBD_ (discussing next)
 
 ---
 
