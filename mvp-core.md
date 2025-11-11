@@ -266,7 +266,7 @@ class PlayAllViewModel: ObservableObject {
 ### Backend (Node.js + Express)
 
 **Core Services:**
-1. **Auth Service** - User login/registration
+1. **Auth Service** - Firebase phone verification + JWT issuance
 2. **Group Service** - CRUD for groups and membership
 3. **Message Service** - Message metadata and delivery
 4. **Storage Service** - S3 integration for audio files
@@ -275,8 +275,8 @@ class PlayAllViewModel: ObservableObject {
 
 **API Endpoints (MVP):**
 ```
-POST   /auth/register
-POST   /auth/login
+POST   /auth/register          # Exchange Firebase token for JWT
+POST   /auth/login             # Exchange Firebase token for JWT
 
 GET    /groups
 POST   /groups
@@ -627,6 +627,7 @@ Timer.scheduledTimer(withTimeInterval: 15.0, repeats: true) { [weak self] _ in
 - **Storage:** AWS S3
 - **Queue:** RabbitMQ or AWS SQS
 - **Transcription:** OpenAI Whisper API
+- **Auth:** Firebase Authentication (phone verification)
 - **Push:** node-apn library
 
 ### Infrastructure
