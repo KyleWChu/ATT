@@ -17,6 +17,7 @@ Native iOS voice messaging app - **MVP focus: users can send voice messages to g
 - SwiftUI (simple architecture, no MVVM/TCA complexity)
 - AVFoundation for audio
 - URLSession for networking
+- **Firebase Authentication SDK** for phone verification
 - UserNotifications for push
 - UserDefaults for minimal local storage
 
@@ -131,7 +132,7 @@ VoiceApp/
 │   └── PlayAllViewModel.swift
 ├── Services/
 │   ├── APIClient.swift
-│   ├── AuthService.swift
+│   ├── FirebaseAuthService.swift  # Wraps Firebase SDK
 │   ├── AudioRecorder.swift
 │   ├── AudioPlayer.swift
 │   ├── AudioCache.swift
@@ -253,34 +254,78 @@ enum TranscriptStatus: String, Codable {
 
 ### 1. Onboarding & Authentication
 
+**✅ DECISION: Using Firebase Authentication SDK**
+
 #### Flow:
 ```
 1. LaunchView
    ↓
-2. Check if logged in (keychain has token)
+2. Check if logged in (keychain has JWT token)
    ├─ YES → GroupListView
    └─ NO → LoginView
        ↓
 3. Enter phone number
    ↓
-4. PhoneVerificationView (enter code)
+4. Firebase sends SMS (automatically)
    ↓
-5. Store token in keychain
+5. PhoneVerificationView (enter code)
    ↓
-6. GroupListView
+6. Firebase verifies code
+   ↓
+7. Exchange Firebase token for our JWT
+   ↓
+8. Store JWT in keychain
+   ↓
+9. GroupListView
 ```
 
-**Questions:**
-- Biometric auth (Face ID/Touch ID)?
-- Remember me / auto-login?
-- Token refresh logic?
-- Onboarding screens (tutorial)?
+**Firebase handles:**
+- ✅ SMS sending
+- ✅ Code generation and validation
+- ✅ Rate limiting
+- ✅ Security and fraud detection
+- ✅ Retry logic
 
 **UI Components Needed:**
 - Phone number input field (formatted)
-- Verification code input (6 digits)
+- Verification code input (Firebase SDK UI or custom)
 - Loading states
 - Error messages
+
+**Implementation:**
+```swift
+import FirebaseAuth
+
+// Send verification code
+PhoneAuthProvider.provider().verifyPhoneNumber(phoneNumber, uiDelegate: nil) { verificationID, error in
+  if let error = error {
+    // Handle error
+    return
+  }
+  // Save verificationID for next step
+  UserDefaults.standard.set(verificationID, forKey: "authVerificationID")
+}
+
+// Verify code entered by user
+let verificationID = UserDefaults.standard.string(forKey: "authVerificationID")
+let credential = PhoneAuthProvider.provider().credential(
+  withVerificationID: verificationID!,
+  verificationCode: code
+)
+
+Auth.auth().signIn(with: credential) { authResult, error in
+  if let error = error {
+    // Handle error
+    return
+  }
+
+  // Get Firebase ID token
+  authResult?.user.getIDToken { idToken, error in
+    // Send idToken to our backend
+    // Backend will verify and issue our JWT
+  }
+}
+```
 
 ---
 
@@ -975,14 +1020,15 @@ class AppState: ObservableObject {
 
 ## Open Questions Summary
 
-1. **Architecture:** MVVM, TCA, or simple SwiftUI?
-2. **Persistence:** Core Data, SwiftData, or file-based?
-3. **Audio Caching:** How much to cache? Eviction strategy?
-4. **Background Playback:** Required for MVP or post-launch?
-5. **Permissions:** Upfront or just-in-time requests?
-6. **Testing:** What level of test coverage?
-7. **Design:** Custom or iOS default components?
-8. **iOS Version:** Target iOS 17+ or support older versions?
+1. ✅ **Auth:** Firebase Authentication SDK (DECIDED)
+2. **Architecture:** MVVM, TCA, or simple SwiftUI?
+3. **Persistence:** Core Data, SwiftData, or file-based?
+4. **Audio Caching:** How much to cache? Eviction strategy?
+5. ❌ **Background Playback:** Required for MVP or post-launch? (POST-MVP)
+6. **Permissions:** Upfront or just-in-time requests?
+7. **Testing:** What level of test coverage?
+8. **Design:** Custom or iOS default components?
+9. **iOS Version:** Target iOS 17+ or support older versions?
 
 ---
 

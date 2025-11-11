@@ -78,13 +78,15 @@ Voice messaging app backend - **MVP focus: users can send voice messages to grou
 
 ### Authentication
 
+**✅ DECISION: Using Firebase Authentication for phone verification**
+
 #### POST /auth/register
-**Purpose:** Register new user with phone number
+**Purpose:** Register new user after Firebase phone verification
 
 **Request:**
 ```json
 {
-  "phoneNumber": "+1234567890",
+  "firebaseToken": "firebase-id-token",
   "displayName": "John Doe"
 }
 ```
@@ -93,33 +95,44 @@ Voice messaging app backend - **MVP focus: users can send voice messages to grou
 ```json
 {
   "userID": "uuid",
-  "token": "jwt-token"
+  "token": "jwt-token",
+  "user": {
+    "phoneNumber": "+1234567890",
+    "displayName": "John Doe"
+  }
 }
 ```
 
-**Questions:**
-- How does phone verification work? (Twilio? AWS SNS?)
-- SMS code verification flow?
-- JWT vs session-based auth?
+**Flow:**
+1. iOS app handles Firebase phone verification (fully managed)
+2. Firebase returns ID token to client
+3. Client sends Firebase token to our backend
+4. Backend verifies Firebase token with Firebase Admin SDK
+5. Backend creates user in our database (if new)
+6. Backend issues our own JWT for API access
 
 ---
 
 #### POST /auth/login
-**Purpose:** Login existing user
+**Purpose:** Login existing user (same as register - Firebase handles it)
 
-**Questions:**
-- Login with phone + verification code?
-- Or passwordless magic link?
-- Token refresh strategy?
+**Request:**
+```json
+{
+  "firebaseToken": "firebase-id-token"
+}
+```
 
----
+**Response:**
+```json
+{
+  "userID": "uuid",
+  "token": "jwt-token",
+  "user": { ... }
+}
+```
 
-#### POST /auth/verify
-**Purpose:** Verify phone number with code
-
-**Questions:**
-- Code expiration time?
-- Rate limiting for code requests?
+**Note:** Firebase handles all phone verification, code sending, rate limiting, and security. We just verify their token and issue our own JWT.
 
 ---
 
@@ -512,23 +525,28 @@ async function processTranscription(job) {
 
 ## Authentication & Authorization
 
-### JWT Strategy (Proposed)
+### ✅ Firebase + JWT Strategy
 
-**Token Contents:**
+**Flow:**
+1. Client authenticates with Firebase (phone verification)
+2. Client receives Firebase ID token
+3. Client exchanges Firebase token for our JWT
+4. Client uses our JWT for all API requests
+
+**Our JWT Contents:**
 ```json
 {
   "userID": "uuid",
   "phoneNumber": "+1234567890",
   "iat": 1234567890,
-  "exp": 1234567890
+  "exp": 1234567890  // 30 days
 }
 ```
 
-**Questions:**
-- Token expiration time (7 days? 30 days? Never?)
-- Refresh token strategy?
-- Revocation strategy (logout)?
-- Where to store tokens on client?
+**Why this hybrid approach?**
+- Firebase handles complex phone verification (free, secure, managed)
+- Our JWT for API access (simpler, stateless, no Firebase dependency on every request)
+- Best of both worlds for MVP
 
 ### Authorization Rules
 
@@ -618,13 +636,15 @@ async function processTranscription(job) {
   // AWS
   AWS_REGION: "us-east-1",
   S3_BUCKET_NAME: "voice-messages-prod",
-  SQS_QUEUE_URL: "...",
+  SQS_QUEUE_URL: "...",  // Post-MVP for transcription
 
   // Auth
   JWT_SECRET: "...",
+  FIREBASE_PROJECT_ID: "...",
+  FIREBASE_SERVICE_ACCOUNT: "..." // JSON or path to service account key
 
   // External Services
-  OPENAI_API_KEY: "...",
+  OPENAI_API_KEY: "...",  // Post-MVP for transcription
   APNS_KEY_ID: "...",
   APNS_TEAM_ID: "...",
   APNS_KEY: "..." // Should be in Secrets Manager
@@ -790,14 +810,14 @@ backend/
 
 ## Open Questions Summary
 
-1. **Deployment:** Monolith vs microservices vs serverless?
-2. **Database:** MongoDB Atlas vs DocumentDB?
-3. **Caching:** Do we need Redis for MVP?
-4. **Auth:** Phone verification provider (Twilio? AWS SNS)?
-5. **Transcription:** Lambda vs ECS worker?
+1. ✅ **Auth:** Firebase Authentication (DECIDED)
+2. **Deployment:** Monolith vs microservices vs serverless?
+3. **Database:** MongoDB Atlas vs DocumentDB? (Leaning: Atlas for MVP)
+4. ❌ **Caching:** Do we need Redis for MVP? (Likely NO for bare-bones)
+5. ❌ **Transcription:** Lambda vs ECS worker? (POST-MVP)
 6. **Language:** TypeScript vs JavaScript?
 7. **ORM:** Mongoose vs Prisma vs plain driver?
-8. **API Versioning:** Yes or no for MVP?
+8. ❌ **API Versioning:** Yes or no for MVP? (Likely NO)
 
 ---
 

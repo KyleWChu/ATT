@@ -65,7 +65,8 @@
 - **No Redis** - Skip caching layer for MVP
 - **Lambda for transcription** - If we add it later (post-MVP)
 - **Direct S3 upload** - Presigned URLs, no API proxy
-- **JWT auth** - Stateless, simple
+- **Firebase Authentication** - Phone verification (free, managed)
+- **Firebase tokens + JWT** - Verify Firebase tokens, issue our own JWTs
 - **Basic APNs** - Simple push only
 
 ### iOS:
@@ -157,7 +158,7 @@
 
 ## Questions for MVP (Only These Matter)
 
-1. Phone verification provider? (Twilio? AWS SNS?)
+1. ✅ **Phone verification provider?** → **Firebase Authentication** (free, managed, 10K/mo free tier)
 2. Individual playback or Play All only? (Recommend: **Play All only**)
 3. Need transcription for MVP? (Recommend: **No**)
 4. Store audio after 48h for debugging? (Recommend: **No**)
