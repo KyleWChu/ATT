@@ -916,36 +916,17 @@ db.messages.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
 ---
 
-## Job Queue Architecture
+## ~~Job Queue Architecture~~ ❌ POST-MVP
 
-### Transcription Queue
+**Decision: No job queue for MVP**
 
-**When to Queue:**
-- After message record is created
+Transcription is post-MVP, so no need for SQS/job queues yet. When we add transcription later:
+- Use AWS SQS + Lambda (simple, scales automatically)
+- Trigger: POST /messages creates job
+- Worker: Lambda calls OpenAI Whisper API
+- Update message with transcript when complete
 
-**Worker Process:**
-```javascript
-// Pseudo-code
-async function processTranscription(job) {
-  const { messageID, audioURL } = job.data;
-
-  // 1. Download audio from S3
-  // 2. Send to OpenAI Whisper API
-  // 3. Update message with transcript
-  // 4. Handle failures (retry logic)
-}
-```
-
-**Questions:**
-- How many worker processes?
-- Retry logic (how many times? exponential backoff?)
-- Dead letter queue for failed jobs?
-- Should we batch transcriptions?
-- Cost optimization - can we wait and batch process?
-
-**Decision: Lambda vs ECS Worker?**
-- [ ] Lambda function (triggered by SQS)
-- [ ] ECS worker process (long-running)
+Keep it simple for now!
 
 ---
 
