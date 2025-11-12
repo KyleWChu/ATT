@@ -797,7 +797,6 @@ async function sendPushNotification(userID, notification) {
   _id: ObjectId,
   userID: UUID (indexed),
   phoneNumber: String (unique, indexed),
-  displayName: String,
   deviceTokens: [
     {
       token: String,
@@ -811,14 +810,20 @@ async function sendPushNotification(userID, notification) {
 }
 ```
 
-**Questions:**
-- Store phone number hashed or plain?
-- Profile picture for MVP?
-- Additional user metadata needed?
+**MVP Decisions:**
+- **Phone number stored plain**: Need to query by phone number for group creation, no need to hash for MVP
+- **No displayName**: Removed for MVP (can add later via profile update endpoint)
+- **No profile picture**: Post-MVP feature
+- **deviceTokens array**: Supports multiple devices (iPhone + iPad)
 
 **Indexes:**
 - `userID` (unique)
 - `phoneNumber` (unique)
+
+**Future fields (post-MVP):**
+- `displayName: String`
+- `profilePictureURL: String`
+- `lastActive: Date`
 
 ---
 
@@ -829,11 +834,10 @@ async function sendPushNotification(userID, notification) {
   _id: ObjectId,
   groupID: UUID (indexed),
   name: String,
-  createdBy: ObjectId (ref: User),
+  createdBy: UUID, // userID who created the group
   members: [
     {
-      userID: ObjectId (ref: User),
-      role: String, // "admin" | "member"
+      userID: UUID (ref: User),
       joinedAt: Date
     }
   ],
@@ -842,14 +846,20 @@ async function sendPushNotification(userID, notification) {
 }
 ```
 
-**Questions:**
-- Multiple admins or single admin?
-- Group avatar for MVP?
-- Maximum group size?
+**MVP Decisions:**
+- **No role field**: All members have equal permissions (no admin/member distinction)
+- **No group avatar**: Post-MVP feature
+- **Max 10 members**: Enforced in API validation, not database constraint
+- **createdBy for reference**: Track who created group, but doesn't grant special permissions
 
 **Indexes:**
 - `groupID` (unique)
 - `members.userID` (for finding user's groups)
+
+**Future fields (post-MVP):**
+- `avatarURL: String`
+- `description: String`
+- `members.role: String` (if we add admin role later)
 
 ---
 
@@ -860,32 +870,49 @@ async function sendPushNotification(userID, notification) {
   _id: ObjectId,
   messageID: UUID (indexed),
   groupID: UUID (indexed, ref: Group),
-  senderID: ObjectId (ref: User),
-  audioURL: String, // Signed URL or permanent?
+  senderID: UUID (ref: User),
+  audioURL: String, // Full S3 URL
   duration: Number, // seconds
   timestamp: Date (indexed),
   expiresAt: Date (indexed, TTL),
-  transcript: {
-    text: String,
-    status: String, // "pending" | "completed" | "failed"
-    processedAt: Date
-  },
-  playedBy: [ObjectId], // Array of user IDs who have played it
+  playedBy: [UUID], // Array of userIDs who have played it
   createdAt: Date
 }
 ```
 
-**Questions:**
-- Store S3 key or full URL?
-- Regenerate signed URLs on-demand?
-- How to track "played by" efficiently?
-- Should playedBy be a separate collection for large groups?
+**MVP Decisions:**
+- **No transcript field**: Transcription is post-MVP, removed entirely for now
+- **Store full S3 URL**: Simpler than storing key and reconstructing
+- **No signed URLs in database**: Generate signed URLs on-demand when serving messages
+- **playedBy as array**: Simple for MVP (max 10 members = max 10 entries), good enough
+- **48-hour TTL**: MongoDB automatically deletes messages where `expiresAt < now`
+
+**How playedBy works for unheard queries:**
+```javascript
+// Efficient query for unheard messages
+Message.find({
+  groupID: "group-123",
+  playedBy: { $ne: currentUserID }, // Current user NOT in array
+  expiresAt: { $gt: new Date() }
+});
+```
 
 **Indexes:**
 - `messageID` (unique)
 - `groupID + timestamp` (compound, for chronological retrieval)
-- `expiresAt` (TTL index for auto-deletion)
-- `groupID + playedBy` (for unheard queries)
+- `expiresAt` (TTL index for auto-deletion by MongoDB)
+- `groupID + playedBy` (for efficient unheard message queries)
+
+**MongoDB TTL Configuration:**
+```javascript
+// MongoDB automatically deletes expired documents
+db.messages.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+```
+
+**Future fields (post-MVP):**
+- `transcript: { text: String, status: String, processedAt: Date }`
+- `waveformData: String` (for visualization)
+- `editedAt: Date` (if we add message editing)
 
 ---
 
