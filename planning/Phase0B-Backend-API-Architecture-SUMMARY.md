@@ -265,4 +265,4 @@ Everything is simplified for MVP. Add complexity post-launch only if needed.
 
 ---
 
-**Last Updated:** January 12, 2025
+**Last Updated:** November 12, 2025
