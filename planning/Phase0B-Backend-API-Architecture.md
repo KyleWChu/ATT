@@ -943,15 +943,15 @@ Keep it simple for now!
 
 ### When to Send Notifications
 
-**Trigger:** New message created
+**Trigger:** New message created (in POST /messages endpoint)
 
-**Notification Payload:**
+**Notification Payload (MVP):**
 ```javascript
 {
   aps: {
     alert: {
-      title: "John Doe (Family)",
-      body: message.transcript.text || "Sent a voice message"
+      title: `${senderName} (${groupName})`,
+      body: "Sent a voice message"
     },
     sound: "default",
     badge: unreadCount
@@ -964,11 +964,71 @@ Keep it simple for now!
 }
 ```
 
-**Questions:**
-- Send notification before or after transcript is ready?
-- Fallback message if transcript pending?
-- Notification grouping/threading?
-- Silent notifications for background updates?
+**MVP Decisions:**
+- **Generic message body**: Always "Sent a voice message" (no transcript in MVP)
+- **Include sender and group**: Title shows who sent it and which group
+- **Badge count**: Number of unheard messages across all groups
+- **No notification grouping**: Simple one-notification-per-message for MVP
+- **No silent notifications**: All notifications shown to user
+
+**Who receives notifications:**
+- All group members EXCEPT the sender
+- Send to all registered device tokens for each user
+- Skip users who have uninstalled app (token cleanup handled automatically)
+
+**Implementation (in POST /messages):**
+```javascript
+async function sendNotifications(message, group) {
+  const sender = await User.findOne({ userID: message.senderID });
+
+  // Get all members except sender
+  const recipients = group.members.filter(m => m.userID !== message.senderID);
+
+  for (const recipient of recipients) {
+    const user = await User.findOne({ userID: recipient.userID });
+
+    // Calculate unread count for badge
+    const unreadCount = await Message.countDocuments({
+      groupID: { $in: user.groups }, // All user's groups
+      playedBy: { $ne: user.userID }
+    });
+
+    // Send to all devices
+    for (const deviceToken of user.deviceTokens) {
+      try {
+        await apnsClient.send({
+          aps: {
+            alert: {
+              title: `${sender.phoneNumber} (${group.name})`,
+              body: "Sent a voice message"
+            },
+            sound: "default",
+            badge: unreadCount
+          },
+          data: {
+            messageID: message.messageID,
+            groupID: message.groupID,
+            type: "new_message"
+          }
+        }, deviceToken.token);
+      } catch (error) {
+        // Token cleanup handled here (see POST /notifications/register section)
+        if (error.statusCode === 410) {
+          await User.updateOne(
+            { userID: user.userID },
+            { $pull: { deviceTokens: { token: deviceToken.token } } }
+          );
+        }
+      }
+    }
+  }
+}
+```
+
+**Post-MVP enhancements:**
+- Use transcript text in notification body when available
+- Notification grouping/threading by group
+- Silent notifications for background sync
 
 ---
 
