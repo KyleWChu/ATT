@@ -1557,12 +1557,40 @@ backend/
 
 ---
 
-### Still To Decide
+### ✅ Decision: Zod for Validation
 
-**Question 2: Validation library?**
-- Zod? (TypeScript-first, generates types)
-- Joi? (Popular, mature)
-- express-validator? (Express-specific)
+**Why Zod:**
+- TypeScript-native with automatic type inference
+- Define schema once, get types for free
+- Modern, growing ecosystem
+- Lightweight and fast
+
+**Example validation:**
+```typescript
+import { z } from 'zod';
+
+const createGroupSchema = z.object({
+  name: z.string().min(1).max(50),
+  memberPhoneNumbers: z.array(z.string().regex(/^\+[1-9]\d{1,14}$/)).max(10)
+});
+
+// Automatic type inference
+type CreateGroupRequest = z.infer<typeof createGroupSchema>;
+
+// Use in endpoint
+app.post('/groups', async (req, res) => {
+  const result = createGroupSchema.safeParse(req.body);
+  if (!result.success) {
+    return res.status(400).json({ error: result.error });
+  }
+
+  const { name, memberPhoneNumbers } = result.data; // Fully typed!
+});
+```
+
+---
+
+### Still To Decide
 
 **Question 3: ORM/ODM?**
 - Mongoose? (Most popular for MongoDB)
