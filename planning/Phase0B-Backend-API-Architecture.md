@@ -1590,12 +1590,59 @@ app.post('/groups', async (req, res) => {
 
 ---
 
-### Still To Decide
+### ✅ Decision: Mongoose ODM
 
-**Question 3: ORM/ODM?**
-- Mongoose? (Most popular for MongoDB)
-- Prisma? (Type-safe, modern)
-- Plain MongoDB driver? (No abstraction)
+**Why Mongoose:**
+- Built specifically for MongoDB (not SQL-first like Prisma)
+- Excellent support for nested arrays (`deviceTokens[]`, `members[]`, `playedBy[]`)
+- Schema validation at database level (complements Zod)
+- Easy TTL indexes for 48-hour message expiration
+- Huge community (26M downloads/week)
+
+**Example model:**
+```typescript
+import { Schema, model } from 'mongoose';
+
+interface IUser {
+  userID: string;
+  phoneNumber: string;
+  deviceTokens: Array<{
+    token: string;
+    platform: string;
+    registeredAt: Date;
+  }>;
+  createdAt: Date;
+}
+
+const UserSchema = new Schema<IUser>({
+  userID: { type: String, required: true, unique: true },
+  phoneNumber: { type: String, required: true },
+  deviceTokens: [{
+    token: String,
+    platform: String,
+    registeredAt: Date
+  }],
+  createdAt: { type: Date, default: Date.now }
+});
+
+export const User = model<IUser>('User', UserSchema);
+
+// Usage
+const user = await User.findOne({ phoneNumber: '+1234567890' });
+const newUser = await User.create({ userID: uuid(), phoneNumber: '+1234567890' });
+```
+
+**TTL index for message expiration:**
+```typescript
+const VoiceMessageSchema = new Schema({
+  // ... other fields
+  expiresAt: { type: Date, expires: 0 } // Auto-delete when expiresAt is reached!
+});
+```
+
+---
+
+### Still To Decide
 
 **Question 4: Testing strategy?**
 - Unit tests only?
