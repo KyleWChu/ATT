@@ -875,17 +875,26 @@ async function sendPushNotification(userID, notification) {
   duration: Number, // seconds
   timestamp: Date (indexed),
   expiresAt: Date (indexed, TTL),
+  transcript: null, // Post-MVP: { text: String, status: String, processedAt: Date }
   playedBy: [UUID], // Array of userIDs who have played it
   createdAt: Date
 }
 ```
 
 **MVP Decisions:**
-- **No transcript field**: Transcription is post-MVP, removed entirely for now
+- **transcript field set to null**: Keep field for future, but set to `null` for all MVP messages
+  - Allows adding transcription post-MVP without schema migration
+  - When transcription added, just populate this field for new messages
+  - Old messages (without transcript) continue to work
 - **Store full S3 URL**: Simpler than storing key and reconstructing
 - **No signed URLs in database**: Generate signed URLs on-demand when serving messages
 - **playedBy as array**: Simple for MVP (max 10 members = max 10 entries), good enough
 - **48-hour TTL**: MongoDB automatically deletes messages where `expiresAt < now`
+
+**What is a VoiceMessage?**
+- One VoiceMessage = **one recording by one person** sent to the group
+- **NOT an aggregation** - each message is a separate document
+- Play All aggregates multiple messages at query time for playback
 
 **How playedBy works for unheard queries:**
 ```javascript
