@@ -1271,30 +1271,43 @@ if (!group.members.includes(userID)) {
 
 ## Environment Configuration
 
-**Config Needed:**
+### ✅ MVP Approach: Simple .env + ECS Environment Variables
+
+**Decision:**
+- **Local dev**: `.env` file with `dotenv` package
+- **Production**: ECS task definition environment variables (set in AWS Console)
+- **No Secrets Manager for MVP**: Keep it simple, can migrate post-MVP
+- **Why**: Zero setup overhead, works immediately, perfect for 2-3 week timeline
+
+---
+
+### Required Environment Variables (MVP)
+
 ```javascript
 {
+  // Server
   PORT: 3000,
   NODE_ENV: "development" | "production",
 
   // Database
-  MONGODB_URI: "...",
+  MONGODB_URI: "mongodb+srv://user:pass@cluster.mongodb.net/dbname",
 
   // AWS
   AWS_REGION: "us-east-1",
   S3_BUCKET_NAME: "voice-messages-prod",
-  SQS_QUEUE_URL: "...",  // Post-MVP for transcription
 
-  // Auth
-  JWT_SECRET: "...",
-  FIREBASE_PROJECT_ID: "...",
-  FIREBASE_SERVICE_ACCOUNT: "..." // JSON or path to service account key
+  // Auth - JWT
+  JWT_SECRET: "your-secret-key-min-32-chars",
 
-  // External Services
-  OPENAI_API_KEY: "...",  // Post-MVP for transcription
-  APNS_KEY_ID: "...",
-  APNS_TEAM_ID: "...",
-  APNS_KEY: "..." // Should be in Secrets Manager
+  // Auth - Firebase (3 fields only)
+  FIREBASE_PROJECT_ID: "my-app-12345",
+  FIREBASE_PRIVATE_KEY: "-----BEGIN PRIVATE KEY-----\nMIIEv...\n-----END PRIVATE KEY-----\n",
+  FIREBASE_CLIENT_EMAIL: "firebase-adminsdk-xyz@my-app-12345.iam.gserviceaccount.com",
+
+  // Push Notifications - APNs
+  APNS_KEY_ID: "ABC123XYZ",
+  APNS_TEAM_ID: "TEAM123",
+  APNS_KEY: "-----BEGIN PRIVATE KEY-----\n..." // .p8 file content as base64 or raw
 
   // Features
   MESSAGE_EXPIRATION_HOURS: 48,
@@ -1302,10 +1315,132 @@ if (!group.members.includes(userID)) {
 }
 ```
 
-**Questions:**
-- Use AWS Secrets Manager or Parameter Store?
-- Different configs per environment?
-- How to handle secrets in local development?
+**Removed from MVP (Post-MVP):**
+```javascript
+// ❌ Not needed for MVP
+SQS_QUEUE_URL: "...",      // No transcription yet
+OPENAI_API_KEY: "...",     // No transcription yet
+```
+
+---
+
+### Configuration Management Code
+
+**Loading config (src/config/index.js):**
+```javascript
+require('dotenv').config();
+
+module.exports = {
+  port: process.env.PORT || 3000,
+  nodeEnv: process.env.NODE_ENV || 'development',
+
+  mongodb: {
+    uri: process.env.MONGODB_URI
+  },
+
+  aws: {
+    region: process.env.AWS_REGION,
+    s3BucketName: process.env.S3_BUCKET_NAME
+  },
+
+  auth: {
+    jwtSecret: process.env.JWT_SECRET,
+    firebase: {
+      projectId: process.env.FIREBASE_PROJECT_ID,
+      privateKey: process.env.FIREBASE_PRIVATE_KEY.replace(/\\n/g, '\n'),
+      clientEmail: process.env.FIREBASE_CLIENT_EMAIL
+    }
+  },
+
+  apns: {
+    keyId: process.env.APNS_KEY_ID,
+    teamId: process.env.APNS_TEAM_ID,
+    key: process.env.APNS_KEY
+  },
+
+  features: {
+    messageExpirationHours: parseInt(process.env.MESSAGE_EXPIRATION_HOURS) || 48,
+    maxAudioDurationSeconds: parseInt(process.env.MAX_AUDIO_DURATION_SECONDS) || 300
+  }
+};
+```
+
+**Firebase Admin SDK initialization:**
+```javascript
+const admin = require('firebase-admin');
+const config = require('./config');
+
+admin.initializeApp({
+  credential: admin.credential.cert({
+    projectId: config.auth.firebase.projectId,
+    privateKey: config.auth.firebase.privateKey,
+    clientEmail: config.auth.firebase.clientEmail
+  })
+});
+```
+
+---
+
+### Local Development (.env file example)
+
+```bash
+# Server
+PORT=3000
+NODE_ENV=development
+
+# Database
+MONGODB_URI=mongodb+srv://dev:password@cluster.mongodb.net/voice-messages-dev
+
+# AWS
+AWS_REGION=us-east-1
+S3_BUCKET_NAME=voice-messages-dev
+
+# Auth
+JWT_SECRET=dev-secret-key-change-in-production-min-32-chars
+
+# Firebase (get from Firebase Console > Project Settings > Service Accounts)
+FIREBASE_PROJECT_ID=my-app-dev
+FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\nMIIEvQ...\n-----END PRIVATE KEY-----\n"
+FIREBASE_CLIENT_EMAIL=firebase-adminsdk-abc@my-app-dev.iam.gserviceaccount.com
+
+# APNs (get from Apple Developer Portal)
+APNS_KEY_ID=ABC123XYZ
+APNS_TEAM_ID=TEAM123
+APNS_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"
+
+# Features
+MESSAGE_EXPIRATION_HOURS=48
+MAX_AUDIO_DURATION_SECONDS=300
+```
+
+---
+
+### Production Setup (ECS Task Definition)
+
+In AWS ECS Console, add environment variables to task definition:
+
+```json
+{
+  "environment": [
+    { "name": "PORT", "value": "3000" },
+    { "name": "NODE_ENV", "value": "production" },
+    { "name": "MONGODB_URI", "value": "mongodb+srv://prod:..." },
+    { "name": "AWS_REGION", "value": "us-east-1" },
+    { "name": "S3_BUCKET_NAME", "value": "voice-messages-prod" },
+    { "name": "JWT_SECRET", "value": "production-secret-..." },
+    { "name": "FIREBASE_PROJECT_ID", "value": "my-app-prod" },
+    { "name": "FIREBASE_PRIVATE_KEY", "value": "-----BEGIN PRIVATE KEY-----\n..." },
+    { "name": "FIREBASE_CLIENT_EMAIL", "value": "firebase-adminsdk-xyz@..." },
+    { "name": "APNS_KEY_ID", "value": "..." },
+    { "name": "APNS_TEAM_ID", "value": "..." },
+    { "name": "APNS_KEY", "value": "..." },
+    { "name": "MESSAGE_EXPIRATION_HOURS", "value": "48" },
+    { "name": "MAX_AUDIO_DURATION_SECONDS", "value": "300" }
+  ]
+}
+```
+
+**Post-MVP:** Migrate to AWS Secrets Manager for better security and rotation.
 
 ---
 
