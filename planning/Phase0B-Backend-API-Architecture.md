@@ -404,16 +404,47 @@ if (group.members.length === 0) {
 ```json
 {
   "uploadURL": "https://s3-presigned-url...",
-  "audioURL": "https://cdn-url/...",
+  "audioURL": "https://s3.amazonaws.com/bucket/groupID/messageID.aac",
   "messageID": "uuid"
 }
 ```
 
-**Questions:**
-- Generate messageID before or after upload?
-- Presigned URL expiration time?
-- How to handle failed uploads?
-- Should we validate file size/type?
+**MVP Decisions:**
+- **Generate messageID before upload**: Backend creates messageID and returns it, client uses it for POST /messages
+- **15 minute presigned URL**: Enough time for recording + upload, not too long for security
+- **Failed uploads**: Client retries or shows error. Don't track orphaned S3 files for MVP (can clean up manually if needed)
+- **Validation**:
+  - Max duration: 300 seconds (5 minutes) - matches bare-bones doc
+  - Max file size: 10MB (reasonable for 5 min audio at 32kbps)
+  - Content type: must be audio/* (aac, mp4, m4a, etc.)
+
+**Implementation:**
+```javascript
+// Validate duration
+if (duration > 300) {
+  return 400 "Maximum duration is 5 minutes";
+}
+
+// Validate content type
+if (!contentType.startsWith('audio/')) {
+  return 400 "Content type must be audio";
+}
+
+// Generate message ID
+const messageID = uuid();
+
+// Generate S3 presigned URL (15 min expiration)
+const uploadURL = s3.getSignedUrl('putObject', {
+  Bucket: 'voice-messages-prod',
+  Key: `${groupID}/${messageID}.aac`,
+  ContentType: contentType,
+  Expires: 900 // 15 minutes
+});
+
+const audioURL = `https://s3.amazonaws.com/voice-messages-prod/${groupID}/${messageID}.aac`;
+
+return { uploadURL, audioURL, messageID };
+```
 
 ---
 
@@ -435,17 +466,59 @@ if (group.members.length === 0) {
 {
   "message": {
     "messageID": "uuid",
-    "timestamp": "...",
-    "expiresAt": "...",
-    "transcript": { "status": "pending" }
+    "groupID": "uuid",
+    "senderID": "uuid",
+    "audioURL": "string",
+    "duration": 120,
+    "timestamp": "2025-01-15T10:30:00Z",
+    "expiresAt": "2025-01-17T10:30:00Z",
+    "playedBy": []
   }
 }
 ```
 
-**Questions:**
-- Should this be one endpoint or two-step (presigned URL + create)?
-- How to handle race conditions?
-- Idempotency?
+**MVP Decisions:**
+- **Two-step upload**: Keep separate endpoints (POST /messages/upload → client uploads to S3 → POST /messages)
+  - Allows client to show upload progress
+  - Client controls the upload (can retry, pause, etc.)
+- **Idempotency**: Check if messageID already exists before creating
+- **Race conditions**: Not a concern for MVP (single ECS task, low traffic)
+- **48-hour expiration**: `expiresAt = createdAt + 48 hours`
+- **No transcription**: Removed transcript field (post-MVP feature)
+
+**Authorization:** Must be a member of the group to send messages.
+
+**Implementation:**
+```javascript
+// Check user is member of group
+const group = await Group.findOne({ groupID });
+if (!group.members.includes(currentUserID)) {
+  return 403 "Not a member of this group";
+}
+
+// Check if message already exists (idempotency)
+const existing = await Message.findOne({ messageID });
+if (existing) {
+  return 200 existing; // Already created, return it
+}
+
+// Create message
+const message = await Message.create({
+  messageID,
+  groupID,
+  senderID: currentUserID,
+  audioURL,
+  duration,
+  timestamp: new Date(),
+  expiresAt: new Date(Date.now() + 48 * 60 * 60 * 1000), // 48 hours
+  playedBy: []
+});
+
+// Send push notifications to group members
+await sendNotifications(message, group);
+
+return { message };
+```
 
 ---
 
