@@ -1642,13 +1642,326 @@ const VoiceMessageSchema = new Schema({
 
 ---
 
-### Still To Decide
+### ✅ Decision: Critical Path Integration Tests Only
 
-**Question 4: Testing strategy?**
-- Unit tests only?
-- Integration tests only?
-- Both?
-- Skip tests for MVP?
+**Testing Philosophy:**
+- **Test user-facing behavior, not implementation details**
+- **Keep test suite lean: ~12 tests for entire MVP**
+- **Integration tests > Unit tests** (tests survive refactoring)
+- **Strict gatekeeper process for adding new tests**
+
+**Why this approach with AI assistants:**
+- AI loves to write exhaustive tests (100+ tests for simple apps)
+- Implementation-detail tests break when AI refactors code
+- Lean test suites run fast and stay maintainable
+- Focus on critical paths only
+
+---
+
+### The 12 Core Tests (MVP)
+
+**File: `tests/integration/critical-paths.test.ts`**
+
+```typescript
+import request from 'supertest';
+import { MongoMemoryServer } from 'mongodb-memory-server';
+import mongoose from 'mongoose';
+import app from '../src/index';
+
+// Mock external services only
+jest.mock('firebase-admin');
+jest.mock('aws-sdk');
+jest.mock('apn');
+
+describe('MVP Critical Paths', () => {
+
+  // ✅ 1. Authentication (2 tests)
+  describe('POST /auth', () => {
+    it('should authenticate valid Firebase user and return JWT');
+    it('should reject invalid Firebase token');
+  });
+
+  // ✅ 2. Group Management (3 tests)
+  describe('Groups', () => {
+    it('should create group with valid members');
+    it('should add member to existing group');
+    it('should remove member from group');
+  });
+
+  // ✅ 3. Voice Messages (4 tests)
+  describe('Messages', () => {
+    it('should generate presigned upload URL');
+    it('should create message record after upload');
+    it('should reject message with duration > 300 seconds');
+    it('should send push notification to group members');
+  });
+
+  // ✅ 4. Play All Feature (3 tests) - MOST CRITICAL
+  describe('GET /groups/:id/unheard', () => {
+    it('should return unheard messages in chronological order');
+    it('should exclude messages already played by user');
+    it('should exclude messages older than 48 hours');
+  });
+});
+```
+
+**Total: 12 tests. That's it.**
+
+---
+
+### Test Rules (Non-Negotiable)
+
+**✅ DO Test:**
+- Critical user paths (auth, groups, messages, Play All)
+- Full HTTP request/response with supertest
+- Real MongoDB (mongodb-memory-server)
+- Happy path + 1-2 error cases per feature
+
+**⛔ DON'T Test:**
+- Individual functions (unless complex algorithm)
+- Mongoose models
+- Validation schemas (Zod handles this)
+- Utilities (uuid, formatters)
+- Configuration loading
+- Simple middleware
+
+**🎯 Mock Only External Services:**
+- ✅ Firebase Admin SDK
+- ✅ AWS S3
+- ✅ APNs
+- ❌ Your own services/models/middleware
+
+---
+
+### Test Justification Template (REQUIRED)
+
+**Before adding ANY new test, fill out this template:**
+
+```markdown
+## Test Justification Request
+
+**Proposed Test:**
+[Describe the test you want to add]
+
+**Critical Path Checklist:**
+- [ ] Does this test a critical user-facing feature? (auth, groups, messages, Play All)
+- [ ] Would a USER notice if this broke? (not just developers)
+- [ ] Is this an integration test? (not unit test of individual function)
+- [ ] Can this NOT be covered by existing tests?
+- [ ] Does this test behavior, not implementation?
+
+**Justification:**
+[Explain why this test is necessary in 2-3 sentences]
+
+**Why existing tests don't cover this:**
+[Explain the gap in current test coverage]
+
+**Rejection Criteria Review:**
+- [ ] This is NOT testing a utility function
+- [ ] This is NOT testing Mongoose model methods
+- [ ] This is NOT testing Zod validation
+- [ ] This is NOT testing internal implementation details
+- [ ] This is NOT testing "nice to have" edge cases
+- [ ] This will NOT make the test suite >20 tests
+
+**Estimated value vs cost:**
+- **Bug prevention value:** [High / Medium / Low]
+- **Test maintenance cost:** [High / Medium / Low]
+- **Verdict:** [APPROVE / REJECT]
+```
+
+**Rejection bar is HIGH:** If any checklist item fails, REJECT the test.
+
+---
+
+### Test Justification Examples
+
+#### ❌ REJECTED Example 1: Testing Utility Function
+
+```markdown
+**Proposed Test:** Unit test for `formatPhoneNumber()` utility
+
+**Critical Path Checklist:**
+- [ ] Does this test a critical user-facing feature? → NO (internal utility)
+- [ ] Would a USER notice if this broke? → NO (caught by integration tests)
+- [ ] Is this an integration test? → NO (unit test)
+
+**Verdict:** REJECT
+**Reason:** Utility functions are tested via integration tests. If phone formatting breaks,
+POST /auth integration test will fail. No need for dedicated test.
+```
+
+#### ❌ REJECTED Example 2: Testing Model Method
+
+```markdown
+**Proposed Test:** Test `User.findByPhoneNumber()` Mongoose method
+
+**Critical Path Checklist:**
+- [ ] Does this test a critical user-facing feature? → NO (implementation detail)
+- [ ] Is this NOT testing Mongoose model methods? → NO (explicitly testing model)
+
+**Verdict:** REJECT
+**Reason:** This tests Mongoose ORM functionality, not our business logic. Covered by
+integration tests that use User model.
+```
+
+#### ❌ REJECTED Example 3: Edge Case for Non-Critical Feature
+
+```markdown
+**Proposed Test:** Test that group names can't contain emoji
+
+**Critical Path Checklist:**
+- [ ] Does this test a critical user-facing feature? → MAYBE
+- [ ] Would a USER notice if this broke? → NO (emoji group names work fine)
+- [ ] This is NOT testing "nice to have" edge cases → NO (this is nice-to-have)
+
+**Verdict:** REJECT
+**Reason:** Not critical for MVP. Zod validation handles this. If important post-MVP,
+add validation rule + let integration test catch it.
+```
+
+#### ✅ APPROVED Example: Critical Play All Logic
+
+```markdown
+**Proposed Test:** Test Play All returns messages from multiple senders in chronological order
+
+**Critical Path Checklist:**
+- [x] Does this test a critical user-facing feature? → YES (Play All is MVP core)
+- [x] Would a USER notice if this broke? → YES (broken playback order)
+- [x] Is this an integration test? → YES (full API request)
+- [x] Can this NOT be covered by existing tests? → YES (existing test uses single sender)
+- [x] Does this test behavior, not implementation? → YES (tests API response)
+
+**Justification:**
+Current Play All test only checks single sender. Need to verify chronological ordering
+across multiple senders since that's the primary use case.
+
+**Why existing tests don't cover this:**
+Existing test creates messages from one sender. Multi-sender chronological ordering
+is different logic path.
+
+**Rejection Criteria Review:** All pass ✓
+
+**Estimated value vs cost:**
+- **Bug prevention value:** HIGH (Play All is core feature)
+- **Test maintenance cost:** LOW (integration test, survives refactoring)
+- **Verdict:** APPROVE
+```
+
+---
+
+### Prompt Template for AI Assistants
+
+**When asking AI to write tests:**
+
+```
+Write integration tests for [feature] following these STRICT rules:
+
+RULES (Non-negotiable):
+1. Maximum 3 test cases per feature
+2. Integration tests only (supertest + real MongoDB)
+3. Mock ONLY external services (Firebase, S3, APNs)
+4. Test behavior, not implementation
+5. No unit tests for functions/models/utilities
+6. Keep total test suite under 20 tests
+
+TEST STRUCTURE:
+- Use mongodb-memory-server for real MongoDB
+- Use supertest for HTTP requests
+- Test: happy path + 1-2 critical error cases
+- Assert: response body + database state
+
+DO NOT:
+- Write unit tests
+- Test Mongoose models
+- Test Zod schemas
+- Test utility functions
+- Test more than 3 cases
+
+Example:
+describe('POST /groups', () => {
+  it('creates group with members', async () => {
+    const res = await request(app).post('/groups').send({...});
+    expect(res.status).toBe(200);
+    const group = await Group.findOne({...});
+    expect(group).toBeDefined();
+  });
+});
+```
+
+---
+
+### Testing Setup
+
+**Install dependencies:**
+```bash
+npm install --save-dev jest ts-jest supertest mongodb-memory-server
+npm install --save-dev @types/jest @types/supertest
+```
+
+**jest.config.js:**
+```javascript
+module.exports = {
+  preset: 'ts-jest',
+  testEnvironment: 'node',
+  testMatch: ['**/tests/**/*.test.ts'],
+  collectCoverageFrom: ['src/**/*.ts'],
+  coverageThreshold: {
+    global: {
+      statements: 70,  // Aim for 70%+ with just 12 tests
+      branches: 60,
+      functions: 70,
+      lines: 70
+    }
+  }
+};
+```
+
+**package.json scripts:**
+```json
+{
+  "scripts": {
+    "test": "jest",
+    "test:watch": "jest --watch",
+    "test:coverage": "jest --coverage"
+  }
+}
+```
+
+---
+
+### When to Add Tests Post-MVP
+
+**Add tests ONLY when:**
+1. **Critical bug found in production** → Add regression test
+2. **Adding complex feature** → Add test for new critical path
+3. **User reported bug** → Add test to prevent regression
+
+**Process:**
+1. Fill out Test Justification Template
+2. Get explicit approval (review checklist)
+3. Write test following rules
+4. Keep total tests under 20
+
+**Red flags that indicate test bloat:**
+- Test suite takes >10 seconds to run
+- More than 20 tests total
+- Tests breaking during refactoring
+- Tests for non-user-facing code
+
+---
+
+### Summary: Your Testing Mantra
+
+> **"If a user wouldn't notice it broke, don't test it."**
+
+- 12 integration tests for MVP
+- Test critical paths only
+- Strict gatekeeper for new tests
+- Behavior over implementation
+- Reject by default, approve rarely
+
+
 
 ---
 
