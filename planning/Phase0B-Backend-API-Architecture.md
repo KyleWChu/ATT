@@ -523,45 +523,163 @@ return { message };
 ---
 
 #### GET /groups/:groupId/messages
-**Purpose:** Get all messages in a group
-
-**Query Params:**
-- `limit` - pagination
-- `before` - timestamp for pagination
-- `onlyUnheard` - filter to unheard messages
-
-**Questions:**
-- Default pagination size?
-- Include expired messages or filter them out?
-- Sort order (newest first vs oldest first)?
-
----
-
-#### GET /groups/:groupId/unheard
-**Purpose:** Get unheard messages for "Play All" feature
+**Purpose:** Get all messages in a group (for display in UI)
 
 **Response:**
 ```json
 {
-  "messages": [...],
+  "messages": [
+    {
+      "messageID": "uuid",
+      "groupID": "uuid",
+      "senderID": "uuid",
+      "senderPhoneNumber": "+1234567890",
+      "audioURL": "string",
+      "duration": 120,
+      "timestamp": "2025-01-15T10:30:00Z",
+      "expiresAt": "2025-01-17T10:30:00Z",
+      "isPlayedByMe": false
+    }
+  ]
+}
+```
+
+**MVP Decisions:**
+- **No pagination**: Return all messages (typically <50 per group with 48h expiration)
+- **Filter out expired**: Only return messages where `expiresAt > now`
+- **Sort order**: Chronological (oldest first) - matches Play All playback order
+- **Include sender info**: Denormalize senderPhoneNumber for display ("John: 2m 30s")
+- **isPlayedByMe**: Boolean for current user (simpler than returning full playedBy array)
+- **UI shows list, but no individual playback**: User can see messages but must use Play All to listen
+
+**Authorization:** Must be a member of the group.
+
+**Implementation:**
+```javascript
+// Check user is member
+const group = await Group.findOne({ groupID: req.params.groupId });
+if (!group.members.includes(currentUserID)) {
+  return 403 "Not a member of this group";
+}
+
+// Get messages (only non-expired)
+const messages = await Message.find({
+  groupID: req.params.groupId,
+  expiresAt: { $gt: new Date() }
+}).sort({ timestamp: 1 }); // Oldest first
+
+// Map to response format with isPlayedByMe
+const response = messages.map(m => ({
+  ...m,
+  isPlayedByMe: m.playedBy.includes(currentUserID)
+}));
+
+return { messages: response };
+```
+
+---
+
+#### GET /groups/:groupId/unheard
+**Purpose:** Get unheard messages for "Play All" feature (KEY ENDPOINT!)
+
+**Response:**
+```json
+{
+  "messages": [
+    {
+      "messageID": "uuid",
+      "groupID": "uuid",
+      "senderID": "uuid",
+      "senderPhoneNumber": "+1234567890",
+      "audioURL": "string",
+      "duration": 120,
+      "timestamp": "2025-01-15T10:30:00Z",
+      "expiresAt": "2025-01-17T10:30:00Z"
+    }
+  ],
   "totalCount": 5,
   "totalDuration": 480
 }
 ```
 
-**Questions:**
-- Pre-calculate total duration or compute on-demand?
-- Cache this response?
+**MVP Decisions:**
+- **Compute duration on-demand**: Sum up message durations when building response (simple, no caching)
+- **No caching**: MongoDB is fast enough for MVP scale, skip Redis
+- **Chronological order**: Oldest first (Play All plays in order received)
+- **Only non-expired**: Filter out expired messages
+- **Include sender info**: For "Now playing: John" display during Play All
+
+**Authorization:** Must be a member of the group.
+
+**Implementation:**
+```javascript
+// Check user is member
+const group = await Group.findOne({ groupID: req.params.groupId });
+if (!group.members.includes(currentUserID)) {
+  return 403 "Not a member of this group";
+}
+
+// Get unheard messages (not in playedBy array, not expired)
+const messages = await Message.find({
+  groupID: req.params.groupId,
+  playedBy: { $ne: currentUserID },
+  expiresAt: { $gt: new Date() }
+}).sort({ timestamp: 1 }); // Oldest first
+
+// Calculate total duration
+const totalDuration = messages.reduce((sum, m) => sum + m.duration, 0);
+
+return {
+  messages,
+  totalCount: messages.length,
+  totalDuration
+};
+```
 
 ---
 
 #### PUT /messages/:id/played
 **Purpose:** Mark message as played by current user
 
-**Questions:**
-- Update on play start or play completion?
-- Track partial plays?
-- Idempotent?
+**Request:** (empty body)
+
+**Response:**
+```json
+{
+  "success": true
+}
+```
+
+**MVP Decisions:**
+- **Mark on completion**: iOS calls this when message finishes playing (not on start)
+- **No partial play tracking**: Either played or not, no percentage tracking for MVP
+- **Idempotent**: Safe to call multiple times (uses MongoDB $addToSet to avoid duplicates)
+- **Simple response**: Just success confirmation
+
+**Authorization:** Must be a member of the group that contains this message.
+
+**Implementation:**
+```javascript
+// Get message
+const message = await Message.findOne({ messageID: req.params.id });
+if (!message) {
+  return 404 "Message not found";
+}
+
+// Check user is member of the group
+const group = await Group.findOne({ groupID: message.groupID });
+if (!group.members.includes(currentUserID)) {
+  return 403 "Not a member of this group";
+}
+
+// Add current user to playedBy (idempotent - won't duplicate)
+await Message.updateOne(
+  { messageID: req.params.id },
+  { $addToSet: { playedBy: currentUserID } }
+);
+
+return { success: true };
+```
 
 ---
 
