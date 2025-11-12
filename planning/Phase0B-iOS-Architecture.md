@@ -821,27 +821,33 @@ class KeychainManager {
 
 ## UI/UX Considerations
 
+**Decision:** ✅ **iOS Default Components for MVP**
+
 ### Design Decisions
 
 **1. Theme:**
-- [ ] Light mode only
+- [x] Light mode only (per MVP line 52)
 - [ ] Dark mode only
 - [ ] Support both (Dynamic)
 
 **2. Colors:**
-- Primary color (brand)
-- Accent color (for CTAs)
-- Background colors
-- Text colors
+- Use iOS system colors (`.blue`, `.gray`, etc.)
+- Accent: System blue for primary actions
+- Background: System background colors
+- Text: System label colors
 
 **3. Typography:**
-- System font or custom?
-- Font sizes for hierarchy
+- ✅ System font (San Francisco)
+- ✅ Standard iOS font sizes and weights
+- ✅ Dynamic Type support (free with system fonts)
 
 **Questions:**
 - Custom design system or iOS defaults?
+  - **Answer:** ✅ iOS defaults for MVP (faster, familiar UX)
 - Animations and transitions?
+  - **Answer:** iOS default animations only
 - Haptic feedback?
+  - **Answer:** Standard haptics (record start/stop, send success)
 
 ---
 
@@ -899,27 +905,35 @@ class KeychainManager {
 
 ## Permissions
 
+**Decision:** ✅ **Just-in-time permission requests**
+
 ### Required Permissions:
 
 **1. Microphone (NSMicrophoneUsageDescription):**
 ```
 "VoiceApp needs access to your microphone to record voice messages."
 ```
+**When to request:** When user taps record button for the first time
 
 **2. Notifications (UNUserNotificationCenter):**
 ```
 "Get notified when you receive new voice messages from your groups."
 ```
+**When to request:** After successful authentication and first login
 
 **3. Contacts (Optional - for finding friends):**
 ```
 "Find friends who are already using VoiceApp."
 ```
+**For MVP:** ❌ Skip contacts permission (post-MVP feature)
 
 **Questions:**
 - When to request permissions (upfront or just-in-time)?
+  - **Answer:** ✅ Just-in-time (better UX, less intimidating)
 - Graceful degradation if denied?
+  - **Answer:** Show explanation + Settings button to re-enable
 - Re-prompt strategy if initially denied?
+  - **Answer:** Show inline message when user tries to use feature
 
 ---
 
@@ -1094,10 +1108,12 @@ class AppState: ObservableObject {
 3. ✅ **Persistence:** Keychain + UserDefaults only, NO local database (DECIDED)
 4. ✅ **Audio Caching:** NONE - Stream from S3 on-demand (DECIDED per MVP)
 5. ❌ **Background Playback:** Required for MVP or post-launch? (POST-MVP - Confirmed)
-6. **Permissions:** Upfront or just-in-time requests? (TBD - Later Section)
+6. ✅ **Permissions:** Just-in-time requests (mic on first record, notifications after auth) (DECIDED)
 7. ✅ **Testing:** 8-10 UI tests for critical paths only (DECIDED)
-8. **Design:** Custom or iOS default components? (TBD - Later Section)
+8. ✅ **Design:** iOS default components, system colors, light mode only (DECIDED)
 9. ✅ **iOS Version:** iOS 17+ only (DECIDED per MVP)
+
+**ALL ARCHITECTURE DECISIONS COMPLETE!** ✅
 
 ---
 
