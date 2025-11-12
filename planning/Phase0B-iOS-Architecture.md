@@ -152,9 +152,15 @@ PlayAllView.onAppear {
 **Options:**
 - [ ] **URLSession** directly (built-in, simple)
 - [ ] **Alamofire** (popular library, more features)
-- [ ] **async/await** with URLSession (modern Swift)
+- [x] **async/await** with URLSession (modern Swift)
 
-**Decision:** _TBD - likely URLSession with async/await_
+**Decision:** ✅ **URLSession with async/await**
+
+**Reasoning:**
+- Native (no third-party dependencies)
+- Modern Swift concurrency
+- Clean, simple code for MVP
+- Sufficient for all API needs
 
 ---
 
