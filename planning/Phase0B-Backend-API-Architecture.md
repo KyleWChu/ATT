@@ -226,10 +226,47 @@ return { token, user };
 }
 ```
 
-**Questions:**
-- Can you add users who haven't registered yet?
-- Group size limits?
-- Who is admin by default?
+**Response:**
+```json
+{
+  "groupID": "uuid",
+  "name": "Family",
+  "createdBy": "current-user-id",
+  "members": [
+    {
+      "userID": "current-user-id",
+      "phoneNumber": "+1234567890",
+      "joinedAt": "2025-01-15T10:30:00Z"
+    },
+    {
+      "userID": "uuid",
+      "phoneNumber": "+0987654321",
+      "joinedAt": "2025-01-15T10:30:00Z"
+    }
+  ],
+  "createdAt": "2025-01-15T10:30:00Z"
+}
+```
+
+**MVP Decisions:**
+- **Registered users only**: All phone numbers must exist in database before adding to group
+- **Max 10 members**: Group size limit of 10 for MVP
+- **No admin role**: All members have equal permissions (can add/remove members, send messages)
+- **Creator automatically added**: The user creating the group is automatically included as a member
+
+**Validation:**
+```javascript
+// Check all phone numbers are registered
+const users = await User.find({ phoneNumber: { $in: memberPhoneNumbers } });
+if (users.length !== memberPhoneNumbers.length) {
+  return 400 "All members must be registered users";
+}
+
+// Check group size
+if (memberPhoneNumbers.length > 10) {
+  return 400 "Maximum 10 members per group";
+}
+```
 
 ---
 
