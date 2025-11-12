@@ -273,23 +273,115 @@ if (memberPhoneNumbers.length > 10) {
 #### GET /groups/:id
 **Purpose:** Get group details
 
+**Response:**
+```json
+{
+  "groupID": "uuid",
+  "name": "Family",
+  "createdBy": "user-id",
+  "members": [
+    {
+      "userID": "uuid",
+      "phoneNumber": "+1234567890",
+      "joinedAt": "2025-01-15T10:30:00Z"
+    }
+  ],
+  "createdAt": "2025-01-15T10:30:00Z"
+}
+```
+
+**Authorization:** Must be a member of the group to view details.
+
 ---
 
 #### POST /groups/:id/members
 **Purpose:** Add member to group
 
-**Questions:**
-- Who can add members?
-- Invitation flow vs auto-add?
+**Request:**
+```json
+{
+  "phoneNumber": "+1234567890"
+}
+```
+
+**Response:**
+```json
+{
+  "groupID": "uuid",
+  "name": "Family",
+  "members": [
+    // Updated member list
+  ]
+}
+```
+
+**MVP Decisions:**
+- **Any member can add**: No admin required, any group member can add new members
+- **Registered users only**: Phone number must exist in database
+- **Enforce 10 member limit**: Reject if group already has 10 members
+- **Auto-add (no invites)**: User is immediately added to group, no invitation flow
+
+**Validation:**
+```javascript
+// Check user is member of group
+if (!group.members.includes(currentUserID)) {
+  return 403 "Not a member of this group";
+}
+
+// Check phone number is registered
+const user = await User.findOne({ phoneNumber });
+if (!user) {
+  return 404 "User not registered";
+}
+
+// Check group size limit
+if (group.members.length >= 10) {
+  return 400 "Group is full (max 10 members)";
+}
+
+// Check user not already in group
+if (group.members.includes(user.userID)) {
+  return 400 "User already in group";
+}
+```
 
 ---
 
 #### DELETE /groups/:id/members/:userId
 **Purpose:** Remove member from group
 
-**Questions:**
-- Who can remove members?
-- Can you leave your own group?
+**Response:**
+```json
+{
+  "groupID": "uuid",
+  "name": "Family",
+  "members": [
+    // Updated member list
+  ]
+}
+```
+
+**MVP Decisions:**
+- **Any member can remove any member**: No admin required
+- **Can remove yourself**: Members can leave the group by removing themselves
+- **Delete group when empty**: If last member leaves, delete the group and all its messages
+
+**Authorization:**
+```javascript
+// Check user is member of group
+if (!group.members.includes(currentUserID)) {
+  return 403 "Not a member of this group";
+}
+
+// Remove the member
+group.members = group.members.filter(m => m.userID !== userIdToRemove);
+
+// If group is empty, delete it
+if (group.members.length === 0) {
+  await Group.deleteOne({ groupID });
+  await Message.deleteMany({ groupID });
+}
+```
 
 ---
 
