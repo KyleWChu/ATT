@@ -2049,38 +2049,37 @@ module.exports = {
 
 ---
 
-## Testing Strategy
-
-### Test Coverage Needed
-
-- [ ] Unit tests for business logic
-- [ ] Integration tests for API endpoints
-- [ ] End-to-end tests for critical flows
-- [ ] Load testing for scalability
-
-**Questions:**
-- Testing framework (Jest? Mocha? Vitest?)
-- Test database strategy (separate DB? mocking?)
-- CI/CD test automation?
-- Test coverage target percentage?
-
----
-
 ## Open Questions Summary
 
 ### Decided ✅
-1. ✅ **Auth:** Firebase Authentication
-2. ✅ **Deployment:** Monolithic Express app on ECS Fargate
+1. ✅ **Auth:** Firebase Authentication + custom JWT
+2. ✅ **Deployment:** Monolithic Express app on single ECS Fargate task
 3. ✅ **Database:** MongoDB Atlas (managed)
 4. ✅ **Caching:** No Redis for MVP
+5. ✅ **Language:** TypeScript (for type safety and maintainability)
+6. ✅ **Validation:** Zod (TypeScript-native with automatic type inference)
+7. ✅ **ORM/ODM:** Mongoose (best for MongoDB with nested arrays)
+8. ✅ **Testing:** Critical path integration tests only (12 tests total)
+9. ✅ **API Versioning:** No versioning for MVP
+10. ✅ **Rate Limiting:** No rate limiting for MVP
+11. ✅ **Environment Config:** Simple .env + ECS environment variables
+12. ✅ **API Endpoints:** Single POST /auth, no admin role, Play All focus
+13. ✅ **Data Models:** Simplified schemas, transcript field as null (future-proof)
 
 ### Post-MVP ❌
-5. ❌ **Transcription:** Lambda vs ECS worker? (POST-MVP - no transcription in MVP)
-8. ❌ **API Versioning:** Yes or no for MVP? (Skip for MVP)
+- ❌ **Transcription:** Lambda vs ECS worker? (POST-MVP)
+- ❌ **Job Queue:** SQS for transcription (POST-MVP)
+- ❌ **Redis:** Caching layer (POST-MVP if needed)
+- ❌ **Rate Limiting:** AWS API Gateway or express-rate-limit (POST-MVP)
+- ❌ **API Versioning:** URL versioning /v1/ (POST-MVP)
+- ❌ **Secrets Manager:** AWS Secrets Manager (POST-MVP, using env vars for MVP)
 
 ### Still To Decide
-6. **Language:** TypeScript vs JavaScript?
-7. **ORM:** Mongoose vs Prisma vs plain driver?
+- **Deployment:** Docker configuration details (multi-stage build, base image, health check)
+- **Deployment:** ECS configuration (CPU/memory, load balancer, auto-scaling)
+- **Monitoring:** CloudWatch only vs Datadog/New Relic
+- **Logging:** Structured logging format, retention period, PII handling
+- **Security:** CORS configuration, audit logging requirements
 
 ---
 
