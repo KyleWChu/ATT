@@ -1034,26 +1034,40 @@ async function sendNotifications(message, group) {
 
 ## File Upload Flow
 
-### Current Plan (Two-Step)
+**See API Endpoints section for full details** (POST /messages/upload and POST /messages)
+
+### MVP Flow (Two-Step)
 
 ```
 1. Client → POST /messages/upload
-   ← Server returns presigned S3 URL + messageID
+   ← Server returns presigned S3 URL (15min) + messageID
 
 2. Client → PUT to S3 presigned URL (direct upload)
+   - Client shows upload progress
+   - Client can retry on failure
 
 3. Client → POST /messages (create message record)
+   - Server creates message in MongoDB
+   - Server sends push notifications to group members
 
-4. Server → Queue transcription job
-
-5. Server → Send push notifications
+Done! Message ready for Play All.
 ```
 
-**Questions:**
-- How to handle upload failures between steps?
-- Cleanup orphaned S3 files?
-- Should we use multipart upload for large files?
-- Rate limiting on upload requests?
+**MVP Decisions:**
+- **Upload failures**: Client retries or shows error. Don't track orphaned S3 files for MVP
+- **No cleanup needed**: S3 lifecycle policy deletes files after 48 hours (same as MongoDB TTL)
+- **No multipart upload**: Max 5 min audio = ~10MB file, single upload is fine
+- **No rate limiting yet**: Small user base, add later if needed
+
+**Why two-step?**
+- ✅ Client controls upload (progress bar, retry, pause)
+- ✅ No audio proxy through backend (saves bandwidth/latency)
+- ✅ S3 presigned URLs are secure and time-limited
+
+**Future optimization:**
+- Add rate limiting on POST /messages/upload
+- Track and clean up orphaned uploads
+- Multipart upload for longer messages (if we increase limit)
 
 ---
 
