@@ -38,14 +38,46 @@ Native iOS voice messaging app - **MVP focus: users can send voice messages to g
 **Options:**
 - [ ] **MVVM** (Model-View-ViewModel) - Standard with SwiftUI
 - [ ] **TCA** (The Composable Architecture) - More complex, testable
-- [ ] **Simple SwiftUI** (Views + Services) - Fastest for MVP
+- [x] **Simple SwiftUI** (Views + Services) - Fastest for MVP
 
 **Questions:**
 - How important is testability vs speed?
+  - **Answer:** Speed is priority. 8-10 UI tests for critical paths only.
 - Team experience with patterns?
+  - **Answer:** Solo developer, learning AVFoundation already.
 - Complexity trade-offs?
+  - **Answer:** Can refactor to MVVM post-MVP if needed.
 
-**Decision:** _TBD_
+**Decision:** ✅ **Simple SwiftUI (Views + Services)**
+
+**Reasoning:**
+- Matches MVP philosophy ("No fancy architecture patterns")
+- Fastest path to 2-3 week launch
+- Backend chose monolithic Express (same simplicity philosophy)
+- Solo side project - realistic scope
+- Can refactor post-MVP if app scales
+
+**Structure:**
+```
+Views/
+├── Auth/
+│   ├── LoginView.swift              # View + logic together
+│   └── PhoneVerificationView.swift
+├── Groups/
+│   ├── GroupListView.swift
+│   ├── CreateGroupView.swift
+│   └── GroupChatView.swift
+├── Messages/
+│   ├── RecordingView.swift
+│   └── PlayAllView.swift
+
+Services/
+├── APIClient.swift                   # All API calls
+├── FirebaseAuthService.swift        # Wraps Firebase SDK
+├── AudioRecorder.swift              # Recording logic
+├── AudioPlayer.swift                # Playback logic
+└── KeychainManager.swift            # Token storage
+```
 
 ---
 
@@ -941,23 +973,46 @@ class AppState: ObservableObject {
 
 ## Testing Strategy
 
-### Test Coverage
+**Decision:** ✅ **8-10 UI Tests for Critical Paths Only**
+
+**Philosophy (matches backend):**
+- "If a user wouldn't notice it broke, don't test it"
+- Focus on end-to-end user flows, not isolated components
+- Backend has 12 integration tests - iOS should match this approach
+
+### Test Coverage for MVP
+
+**UI Tests (8-10 total using XCUITest):**
+1. ✅ **Auth Flow** (2 tests)
+   - Phone number entry and verification
+   - Token exchange and login success
+2. ✅ **Group Management** (2 tests)
+   - Create group with members
+   - View group list
+3. ✅ **Recording & Sending** (2 tests)
+   - Record voice message and send
+   - Message appears in group after send
+4. ✅ **Play All Feature** (3 tests)
+   - Play All with unheard messages
+   - Messages marked as played
+   - Sequential playback
+5. ✅ **Push Notifications** (1 test)
+   - Receive notification and navigate to group
 
 **Unit Tests:**
-- [ ] ViewModels (business logic)
-- [ ] Services (API client, audio handling)
-- [ ] Utilities (formatters, validators)
-
-**UI Tests:**
-- [ ] Critical flows (auth, recording, playback)
-- [ ] Navigation
-- [ ] Accessibility
+- ❌ **NONE for MVP** - No isolated unit tests
+- Simple SwiftUI architecture doesn't require testing individual components
+- Can add post-MVP if needed
 
 **Questions:**
 - XCTest or third-party (Quick/Nimble)?
+  - **Answer:** XCUITest (native, no dependencies)
 - Mocking strategy for API calls?
+  - **Answer:** Use real staging backend for tests
 - Test coverage target?
+  - **Answer:** Critical paths only, not coverage %
 - Snapshot testing for UI?
+  - **Answer:** No, post-MVP feature
 
 ---
 
@@ -1021,14 +1076,14 @@ class AppState: ObservableObject {
 ## Open Questions Summary
 
 1. ✅ **Auth:** Firebase Authentication SDK (DECIDED)
-2. **Architecture:** MVVM, TCA, or simple SwiftUI?
-3. **Persistence:** Core Data, SwiftData, or file-based?
-4. **Audio Caching:** How much to cache? Eviction strategy?
-5. ❌ **Background Playback:** Required for MVP or post-launch? (POST-MVP)
-6. **Permissions:** Upfront or just-in-time requests?
-7. **Testing:** What level of test coverage?
-8. **Design:** Custom or iOS default components?
-9. **iOS Version:** Target iOS 17+ or support older versions?
+2. ✅ **Architecture:** Simple SwiftUI (Views + Services) - Fastest for MVP (DECIDED)
+3. **Persistence:** Core Data, SwiftData, or file-based? (TBD - Section 3)
+4. **Audio Caching:** How much to cache? Eviction strategy? (TBD - Section 4)
+5. ❌ **Background Playback:** Required for MVP or post-launch? (POST-MVP - Confirmed)
+6. **Permissions:** Upfront or just-in-time requests? (TBD - Later Section)
+7. ✅ **Testing:** 8-10 UI tests for critical paths only (DECIDED)
+8. **Design:** Custom or iOS default components? (TBD - Later Section)
+9. ✅ **iOS Version:** iOS 17+ only (DECIDED per MVP)
 
 ---
 
