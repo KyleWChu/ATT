@@ -1073,12 +1073,14 @@ Done! Message ready for Play All.
 
 ## Authentication & Authorization
 
+**See POST /auth endpoint for full authentication details**
+
 ### ✅ Firebase + JWT Strategy
 
 **Flow:**
 1. Client authenticates with Firebase (phone verification)
 2. Client receives Firebase ID token
-3. Client exchanges Firebase token for our JWT
+3. Client exchanges Firebase token for our JWT (POST /auth)
 4. Client uses our JWT for all API requests
 
 **Our JWT Contents:**
@@ -1092,29 +1094,61 @@ Done! Message ready for Play All.
 ```
 
 **Why this hybrid approach?**
-- Firebase handles complex phone verification (free, secure, managed)
+- Firebase handles complex phone verification (free, secure, managed, FREE)
 - Our JWT for API access (simpler, stateless, no Firebase dependency on every request)
 - Best of both worlds for MVP
 
-### Authorization Rules
+### Authorization Rules (MVP)
 
 **Groups:**
-- Can only view/message groups you're a member of
-- Only admin can add/remove members (or any member?)
+- ✅ Can only view/message groups you're a member of
+- ✅ **Any member can add/remove members** (no admin role for MVP)
+- ✅ Members can remove themselves to leave group
+- ✅ Delete group when last member leaves
 
 **Messages:**
-- Can only send to groups you're in
-- Can only mark messages as played for yourself
+- ✅ Can only send to groups you're in
+- ✅ Can only mark messages as played for yourself
+- ✅ Can only view messages in groups you're in
 
-**Questions:**
-- Middleware structure for auth checks?
-- How to efficiently check group membership?
+**Middleware for auth:**
+```javascript
+// JWT verification middleware
+async function authenticateJWT(req, res, next) {
+  const token = req.headers.authorization?.split(' ')[1]; // Bearer token
+
+  if (!token) {
+    return res.status(401).json({ error: "No token provided" });
+  }
+
+  try {
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    req.user = { userID: decoded.userID, phoneNumber: decoded.phoneNumber };
+    next();
+  } catch (error) {
+    return res.status(401).json({ error: "Invalid token" });
+  }
+}
+
+// Group membership check (used in endpoints)
+async function checkGroupMembership(userID, groupID) {
+  const group = await Group.findOne({ groupID });
+  return group && group.members.some(m => m.userID === userID);
+}
+```
+
+**Apply to all protected routes:**
+```javascript
+app.use('/groups', authenticateJWT);
+app.use('/messages', authenticateJWT);
+app.use('/notifications', authenticateJWT);
+```
 
 ---
 
 ## Error Handling
 
-### Error Response Format
+### Error Response Format (MVP)
 
 ```json
 {
@@ -1126,18 +1160,71 @@ Done! Message ready for Play All.
 }
 ```
 
-**Error Codes Needed:**
-- Authentication errors
-- Authorization errors
-- Validation errors
-- Resource not found errors
-- Rate limiting errors
-- Service unavailable errors
+**MVP Error Codes:**
+```javascript
+// Authentication
+INVALID_TOKEN = 401
+NO_TOKEN_PROVIDED = 401
+FIREBASE_TOKEN_INVALID = 401
 
-**Questions:**
-- How detailed should error messages be?
-- Different messages for dev vs production?
-- Error logging/monitoring strategy?
+// Authorization
+NOT_GROUP_MEMBER = 403
+FORBIDDEN = 403
+
+// Validation
+INVALID_PHONE_NUMBER = 400
+INVALID_DURATION = 400
+GROUP_SIZE_EXCEEDED = 400
+USER_NOT_FOUND = 404
+GROUP_NOT_FOUND = 404
+MESSAGE_NOT_FOUND = 404
+
+// Server
+INTERNAL_SERVER_ERROR = 500
+```
+
+**MVP Decisions:**
+- **Same messages for dev and production**: Keep it simple, show helpful errors
+- **Log all errors**: Use `console.error()` for MVP (CloudWatch Logs will capture)
+- **No rate limiting errors yet**: Skip for MVP
+
+**Error handling middleware:**
+```javascript
+// Global error handler (Express)
+app.use((error, req, res, next) => {
+  console.error('Error:', error);
+
+  // Default to 500 if no status code
+  const statusCode = error.statusCode || 500;
+  const errorCode = error.code || 'INTERNAL_SERVER_ERROR';
+
+  res.status(statusCode).json({
+    error: {
+      code: errorCode,
+      message: error.message || 'An unexpected error occurred',
+      details: process.env.NODE_ENV === 'development' ? error.stack : {}
+    }
+  });
+});
+```
+
+**Common error patterns:**
+```javascript
+// Validation error
+if (!phoneNumber) {
+  throw { statusCode: 400, code: 'INVALID_PHONE_NUMBER', message: 'Phone number is required' };
+}
+
+// Not found error
+if (!group) {
+  throw { statusCode: 404, code: 'GROUP_NOT_FOUND', message: 'Group not found' };
+}
+
+// Authorization error
+if (!group.members.includes(userID)) {
+  throw { statusCode: 403, code: 'NOT_GROUP_MEMBER', message: 'Not a member of this group' };
+}
+```
 
 ---
 
