@@ -38,14 +38,46 @@ Native iOS voice messaging app - **MVP focus: users can send voice messages to g
 **Options:**
 - [ ] **MVVM** (Model-View-ViewModel) - Standard with SwiftUI
 - [ ] **TCA** (The Composable Architecture) - More complex, testable
-- [ ] **Simple SwiftUI** (Views + Services) - Fastest for MVP
+- [x] **Simple SwiftUI** (Views + Services) - Fastest for MVP
 
 **Questions:**
 - How important is testability vs speed?
+  - **Answer:** Speed is priority. 8-10 UI tests for critical paths only.
 - Team experience with patterns?
+  - **Answer:** Solo developer, learning AVFoundation already.
 - Complexity trade-offs?
+  - **Answer:** Can refactor to MVVM post-MVP if needed.
 
-**Decision:** _TBD_
+**Decision:** ✅ **Simple SwiftUI (Views + Services)**
+
+**Reasoning:**
+- Matches MVP philosophy ("No fancy architecture patterns")
+- Fastest path to 2-3 week launch
+- Backend chose monolithic Express (same simplicity philosophy)
+- Solo side project - realistic scope
+- Can refactor post-MVP if app scales
+
+**Structure:**
+```
+Views/
+├── Auth/
+│   ├── LoginView.swift              # View + logic together
+│   └── PhoneVerificationView.swift
+├── Groups/
+│   ├── GroupListView.swift
+│   ├── CreateGroupView.swift
+│   └── GroupChatView.swift
+├── Messages/
+│   ├── RecordingView.swift
+│   └── PlayAllView.swift
+
+Services/
+├── APIClient.swift                   # All API calls
+├── FirebaseAuthService.swift        # Wraps Firebase SDK
+├── AudioRecorder.swift              # Recording logic
+├── AudioPlayer.swift                # Playback logic
+└── KeychainManager.swift            # Token storage
+```
 
 ---
 
@@ -55,21 +87,63 @@ Native iOS voice messaging app - **MVP focus: users can send voice messages to g
 - [ ] **Core Data** - Full ORM, complex
 - [ ] **SwiftData** - New iOS 17+, simpler
 - [ ] **Realm** - Third-party, good for sync
-- [ ] **File System + UserDefaults** - Simplest for MVP
+- [x] **Keychain + UserDefaults** - Minimal persistence for MVP
 
 **Questions:**
 - How much data to store locally?
+  - **Answer:** Minimal - auth tokens only. Backend is source of truth.
 - Offline support required for MVP?
+  - **Answer:** NO - MVP explicitly requires network connection.
 - iOS version target (17+ or earlier)?
+  - **Answer:** iOS 17+ only (already decided).
+
+**Decision:** ✅ **Keychain + UserDefaults Only (NO local database, NO caching)**
+
+**Reasoning:**
+- Matches backend decision: No Redis cache, MongoDB is source of truth
+- MVP says "No local caching - Stream audio on-demand"
+- Simplest implementation for 2-3 week timeline
+- Messages expire after 48 hours - caching is pointless
+- Network required anyway for audio streaming
+- Can add caching post-MVP if performance issues arise
 
 **What to Store:**
-- [ ] User profile
-- [ ] Group list
-- [ ] Message metadata (recent messages only?)
-- [ ] Cached audio files
-- [ ] Playback state
 
-**Decision:** _TBD_
+**Keychain (secure):**
+- ✅ JWT token (30-day expiration from backend)
+- ✅ User ID
+
+**UserDefaults (minimal app state):**
+- ✅ Last opened group ID (optional UX improvement, NOT a cache)
+- ✅ Firebase verification ID (temporary, during auth flow)
+
+**File System (temporary only):**
+- ✅ Recording in progress (deleted after upload or cancel)
+
+**What NOT to Store:**
+- ❌ User profile cache
+- ❌ Group list cache
+- ❌ Message metadata cache
+- ❌ Cached audio files
+- ❌ Playback state (backend tracks via `playedBy[]` array)
+- ❌ Any persistent local database
+
+**Data Flow:**
+```swift
+// Every view fetches fresh data from backend
+GroupListView.onAppear {
+    groups = try await APIClient.fetchGroups()  // No cache
+}
+
+GroupChatView.onAppear {
+    messages = try await APIClient.fetchMessages(groupID)  // No cache
+}
+
+PlayAllView.onAppear {
+    unheard = try await APIClient.fetchUnheardMessages(groupID)  // No cache
+    // Stream audio from S3 URLs directly, no download
+}
+```
 
 ---
 
@@ -78,9 +152,15 @@ Native iOS voice messaging app - **MVP focus: users can send voice messages to g
 **Options:**
 - [ ] **URLSession** directly (built-in, simple)
 - [ ] **Alamofire** (popular library, more features)
-- [ ] **async/await** with URLSession (modern Swift)
+- [x] **async/await** with URLSession (modern Swift)
 
-**Decision:** _TBD - likely URLSession with async/await_
+**Decision:** ✅ **URLSession with async/await**
+
+**Reasoning:**
+- Native (no third-party dependencies)
+- Modern Swift concurrency
+- Clean, simple code for MVP
+- Sufficient for all API needs
 
 ---
 
@@ -88,11 +168,40 @@ Native iOS voice messaging app - **MVP focus: users can send voice messages to g
 
 **Questions:**
 - Cache all audio files or stream?
+  - **Answer:** Stream only. NO caching.
 - How much disk space to allow?
+  - **Answer:** N/A - No audio caching.
 - Cache eviction strategy (LRU, time-based)?
+  - **Answer:** N/A - No audio caching.
 - Pre-download for "Play All"?
+  - **Answer:** NO - Stream sequentially as messages play.
 
-**Decision:** _TBD_
+**Decision:** ✅ **NO Audio Caching - Stream from S3 on-demand**
+
+**Reasoning:**
+- MVP explicitly says "No local audio caching"
+- Messages expire after 48 hours - no point caching
+- Audio files are large (voice messages up to 5 min)
+- Network required anyway (no offline mode)
+- Simplifies implementation significantly
+- Can add caching post-MVP if needed
+
+**Implementation:**
+```swift
+// Play All: Stream messages sequentially
+class PlayAllViewModel: ObservableObject {
+    func startPlayAll(messages: [VoiceMessage]) async {
+        for message in messages {
+            // Stream directly from S3 URL (no download)
+            let playerItem = AVPlayerItem(url: message.audioURL)
+            queuePlayer.insert(playerItem, after: nil)
+        }
+        queuePlayer.play()
+    }
+}
+```
+
+**No AudioCache service needed for MVP.**
 
 ---
 
@@ -111,31 +220,22 @@ VoiceApp/
 ├── Views/
 │   ├── Auth/
 │   │   ├── LoginView.swift
-│   │   ├── PhoneVerificationView.swift
-│   │   └── OnboardingView.swift
+│   │   └── PhoneVerificationView.swift
 │   ├── Groups/
 │   │   ├── GroupListView.swift
 │   │   ├── CreateGroupView.swift
-│   │   └── GroupSettingsView.swift
+│   │   └── GroupChatView.swift
 │   ├── Messages/
-│   │   ├── GroupChatView.swift
 │   │   ├── MessageRowView.swift
 │   │   ├── RecordingView.swift
 │   │   └── PlayAllView.swift
 │   └── Shared/
 │       └── Components/
-├── ViewModels/
-│   ├── AuthViewModel.swift
-│   ├── GroupListViewModel.swift
-│   ├── GroupChatViewModel.swift
-│   ├── RecordingViewModel.swift
-│   └── PlayAllViewModel.swift
 ├── Services/
 │   ├── APIClient.swift
 │   ├── FirebaseAuthService.swift  # Wraps Firebase SDK
 │   ├── AudioRecorder.swift
-│   ├── AudioPlayer.swift
-│   ├── AudioCache.swift
+│   ├── AudioPlayer.swift          # For Play All streaming
 │   ├── NotificationManager.swift
 │   └── KeychainManager.swift
 ├── Utils/
@@ -147,10 +247,11 @@ VoiceApp/
     └── Info.plist
 ```
 
-**Questions:**
-- Use single target or modularize?
-- Swift Package Manager for dependencies?
-- Folder structure preferences?
+**Notes:**
+- No ViewModels folder (Simple SwiftUI - logic in views)
+- No AudioCache.swift (streaming only, no caching)
+- Single target for MVP (no modularization yet)
+- Dependencies via Swift Package Manager (Firebase SDK)
 
 ---
 
@@ -162,17 +263,17 @@ VoiceApp/
 struct User: Codable, Identifiable {
     let id: String  // userID from backend
     let phoneNumber: String
-    var displayName: String
     let createdAt: Date
 
-    // Local only
+    // Local only (not from backend)
     var deviceToken: String?
 }
 ```
 
-**Questions:**
-- Profile picture for MVP?
-- User settings to store locally?
+**Decision:** ✅ **No displayName for MVP**
+- Backend schema has no displayName field
+- Display phone number in UI
+- Can add displayName post-MVP if needed
 
 ---
 
@@ -182,32 +283,22 @@ struct User: Codable, Identifiable {
 struct Group: Codable, Identifiable {
     let id: String  // groupID
     var name: String
-    let createdBy: String  // userID
     var members: [GroupMember]
     let createdAt: Date
-
-    // Computed/local
-    var unreadCount: Int = 0
-    var lastMessage: VoiceMessage?
 }
 
 struct GroupMember: Codable, Identifiable {
     let id: String  // userID
-    let displayName: String
     let phoneNumber: String
-    let role: MemberRole
     let joinedAt: Date
-}
-
-enum MemberRole: String, Codable {
-    case admin
-    case member
 }
 ```
 
-**Questions:**
-- Cache full member details or fetch on-demand?
-- Group avatars for MVP?
+**Decision:** ✅ **No admin role - all members equal**
+- Backend has no admin role (decision #148)
+- All members can add/remove others
+- No displayName field (not in backend schema)
+- Fetch members on-demand (no local cache)
 
 ---
 
@@ -218,35 +309,28 @@ struct VoiceMessage: Codable, Identifiable {
     let id: String  // messageID
     let groupID: String
     let senderID: String
-    let senderName: String  // Denormalized for display
-    let audioURL: URL
+    let audioURL: URL  // S3 URL for streaming
     let duration: TimeInterval
     let timestamp: Date
     let expiresAt: Date
-    var transcript: Transcript
-    var isPlayedByMe: Bool
+    var transcript: String?  // Nullable for MVP
+    var playedBy: [String]  // Array of userIDs
+    let createdAt: Date
 
-    // Local only
-    var localAudioURL: URL?  // Cached file path
-    var isDownloading: Bool = false
-    var downloadProgress: Double = 0.0
-}
-
-struct Transcript: Codable {
-    var text: String?
-    var status: TranscriptStatus
-}
-
-enum TranscriptStatus: String, Codable {
-    case pending
-    case completed
-    case failed
+    // Computed property
+    var isPlayedByMe: Bool {
+        // Check if current user ID is in playedBy array
+        guard let currentUserID = KeychainManager.shared.getUserID() else { return false }
+        return playedBy.contains(currentUserID)
+    }
 }
 ```
 
-**Questions:**
-- Store played state locally or rely on backend?
-- How to handle partial downloads?
+**Decision:** ✅ **No caching fields - stream only**
+- Removed: localAudioURL, isDownloading, downloadProgress
+- Backend tracks playedBy[] array
+- Transcript is nullable String (post-MVP feature)
+- Stream audio directly from S3 URLs
 
 ---
 
@@ -418,192 +502,154 @@ class GroupChatViewModel: ObservableObject {
 
 ### 4. Recording Flow
 
+**Decision:** ✅ **Minimal - Record → Send (no preview, no pause)**
+
 #### Flow:
 ```
-1. Tap record button
+1. Tap record button in GroupChatView
    ↓
 2. RecordingView (modal)
-   ├── Timer display
-   ├── Waveform visualization (optional)
+   ├── Timer display (MM:SS)
    ├── Cancel button
    └── Stop/Send button
    ↓
-3. On stop → preview
-   ├── Play preview
-   ├── Re-record
-   └── Send
+3. On stop → Upload to S3 immediately
+   ├── Show upload progress
+   └── Handle errors (retry option)
    ↓
-4. Upload to S3
-   ├── Show progress
-   ├── Allow background upload
-   └── Handle errors
+4. Create message record via API
    ↓
-5. Create message record
+5. Dismiss modal
    ↓
-6. Dismiss modal
-   ↓
-7. Message appears in chat
+6. Message appears in group chat
 ```
 
 **Questions:**
 - Allow pause/resume recording?
+  - **Answer:** ❌ NO - Keep it simple for MVP
 - Waveform visualization for MVP?
+  - **Answer:** ❌ NO - Post-MVP feature
 - Preview before sending?
+  - **Answer:** ❌ NO - Just send immediately
 - Max recording length (5 min)?
+  - **Answer:** ✅ YES - 5 minutes max per MVP
 - Audio quality/compression settings?
+  - **Answer:** See below
 
 **Audio Settings:**
 ```swift
 let audioSettings: [String: Any] = [
     AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
     AVSampleRateKey: 44100,
-    AVNumberOfChannelsKey: 1,
+    AVNumberOfChannelsKey: 1,  // Mono
     AVEncoderAudioQualityKey: AVAudioQuality.medium.rawValue,
-    AVEncoderBitRateKey: 32000  // 32 kbps
+    AVEncoderBitRateKey: 32000  // 32 kbps (good for voice)
 ]
-```
-
-**State Management:**
-```swift
-class RecordingViewModel: ObservableObject {
-    @Published var isRecording = false
-    @Published var recordingTime: TimeInterval = 0
-    @Published var audioURL: URL?
-    @Published var uploadProgress: Double = 0
-
-    private var audioRecorder: AVAudioRecorder?
-
-    func startRecording() { }
-    func stopRecording() { }
-    func uploadAndSend(to groupID: String) async { }
-}
 ```
 
 ---
 
 ### 5. Individual Message Playback
 
-#### Flow:
+**Decision:** ❌ **POST-MVP** (but eventual need, like transcripts)
+
+**Reasoning:**
+- MVP explicitly says "Play All only" (MVP doc line 38)
+- Focus on core "Play All" feature first
+- Will add after MVP launch based on user feedback
+- Similar priority to transcripts - needed eventually but not blocking launch
+
+**Post-MVP Implementation Notes:**
 ```
-1. Tap message play button
-   ↓
-2. Check if audio cached
-   ├─ YES → Play immediately
-   └─ NO → Download from S3
-       └─ Show progress
-   ↓
-3. Play audio
-   ├── Update UI (playing state)
-   ├── Show progress bar
-   └── Allow pause/seek
-   ↓
-4. On completion
-   ├── Mark as played (API call)
-   └── Reset UI
-```
-
-**Questions:**
-- Auto-play next message?
-- Playback speed control (MVP skip)?
-- Seek/scrub functionality?
-- Lock screen controls (MVP skip)?
-
-**State Management:**
-```swift
-class AudioPlayer: ObservableObject {
-    @Published var isPlaying = false
-    @Published var currentTime: TimeInterval = 0
-    @Published var duration: TimeInterval = 0
-
-    private var player: AVAudioPlayer?
-
-    func play(message: VoiceMessage) async { }
-    func pause() { }
-    func stop() { }
-}
+Future flow:
+1. Tap message in chat → Stream from S3 → Show progress
+2. Mark as played when finished
+3. Simple pause/play controls
 ```
 
 ---
 
 ### 6. Play All Feature (Key Feature!)
 
+**Decision:** ✅ **Full screen experience, stream sequentially**
+
 #### Flow:
 ```
 1. User opens group with unheard messages
    ↓
-2. Banner shows "Play All (8 min)" button
+2. Banner shows "Play All (X min)" button
    ↓
 3. Tap Play All
    ↓
-4. Fetch unheard messages from API
+4. Fetch unheard messages from API (GET /groups/:id/unheard)
    ↓
-5. Download first 2-3 messages
-   ↓
-6. PlayAllView (modal or full screen)
-   ├── Current message display
-   │   ├── Sender name
-   │   ├── Transcript
-   │   └── Progress indicator
-   ├── "Playing 3 of 5" label
-   ├── Overall progress bar
+5. PlayAllView (FULL SCREEN)
+   ├── Current message info
+   │   ├── Sender phone number
+   │   ├── Timestamp
+   │   └── Waveform (optional - if time permits)
+   ├── "Playing 3 of 5" counter
+   ├── Progress bar (current message)
+   ├── Overall progress (e.g., "8 min remaining")
    ├── Skip forward/back buttons
-   └── Stop button
+   └── Stop/Close button
    ↓
-7. Create AVQueuePlayer with all messages
+6. Stream with AVQueuePlayer (S3 URLs directly)
    ↓
-8. Auto-play with 0.5s pause between messages
+7. Auto-play sequentially (0.5s pause between)
    ↓
-9. Mark each as played when finished
+8. Mark each as played when finished (PUT /messages/:id/played)
    ↓
-10. On completion or stop
-    ↓
-11. Return to GroupChatView
+9. On completion or stop → Return to GroupChatView
 ```
 
 **Questions:**
 - Full screen or modal?
+  - **Answer:** ✅ FULL SCREEN for immersive experience
 - Show transcript during playback?
+  - **Answer:** ❌ NO - Post-MVP (transcription not in MVP)
 - Background playback (lock screen)?
+  - **Answer:** ❌ NO - Foreground only per MVP (line 54)
 - Handle interruptions (phone calls)?
+  - **Answer:** ✅ YES - Pause on interruption, resume after
 - Pre-download all or stream?
-
-**State Management:**
-```swift
-class PlayAllViewModel: ObservableObject {
-    @Published var messages: [VoiceMessage] = []
-    @Published var currentIndex = 0
-    @Published var isPlaying = false
-    @Published var currentTime: TimeInterval = 0
-    @Published var totalDuration: TimeInterval = 0
-
-    private var queuePlayer: AVQueuePlayer?
-
-    func startPlayAll(messages: [VoiceMessage]) async { }
-    func skipForward() { }
-    func skipBackward() { }
-    func stop() { }
-
-    private func markAsPlayed(_ messageID: String) async { }
-}
-```
+  - **Answer:** ✅ STREAM - No pre-download/caching
+- Waveform visualization?
+  - **Answer:** ⚠️ OPTIONAL - Add if time permits, not required
 
 **AVQueuePlayer Implementation:**
 ```swift
-func createQueuePlayer(messages: [VoiceMessage]) {
-    let playerItems = messages.compactMap { message in
-        guard let url = message.localAudioURL else { return nil }
-        return AVPlayerItem(url: url)
+struct PlayAllView: View {
+    @State private var messages: [VoiceMessage] = []
+    @State private var currentIndex = 0
+    @State private var queuePlayer: AVQueuePlayer?
+
+    func startPlayAll() async {
+        // Stream directly from S3 URLs
+        let playerItems = messages.map { message in
+            AVPlayerItem(url: message.audioURL)  // No localAudioURL, just stream
+        }
+
+        queuePlayer = AVQueuePlayer(items: playerItems)
+
+        // Observe when each message finishes
+        NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemDidPlayToEndTime,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            await self?.onMessageFinished()
+        }
+
+        queuePlayer?.play()
     }
 
-    queuePlayer = AVQueuePlayer(items: playerItems)
+    func onMessageFinished() async {
+        // Mark current message as played
+        let messageID = messages[currentIndex].id
+        try? await APIClient.shared.markAsPlayed(messageID)
 
-    // Observe when each item finishes
-    NotificationCenter.default.addObserver(
-        forName: .AVPlayerItemDidPlayToEndTime,
-        object: nil,
-        queue: .main
-    ) { [weak self] _ in
-        self?.onMessageFinished()
+        currentIndex += 1
     }
 }
 ```
@@ -775,27 +821,33 @@ class KeychainManager {
 
 ## UI/UX Considerations
 
+**Decision:** ✅ **iOS Default Components for MVP**
+
 ### Design Decisions
 
 **1. Theme:**
-- [ ] Light mode only
+- [x] Light mode only (per MVP line 52)
 - [ ] Dark mode only
 - [ ] Support both (Dynamic)
 
 **2. Colors:**
-- Primary color (brand)
-- Accent color (for CTAs)
-- Background colors
-- Text colors
+- Use iOS system colors (`.blue`, `.gray`, etc.)
+- Accent: System blue for primary actions
+- Background: System background colors
+- Text: System label colors
 
 **3. Typography:**
-- System font or custom?
-- Font sizes for hierarchy
+- ✅ System font (San Francisco)
+- ✅ Standard iOS font sizes and weights
+- ✅ Dynamic Type support (free with system fonts)
 
 **Questions:**
 - Custom design system or iOS defaults?
+  - **Answer:** ✅ iOS defaults for MVP (faster, familiar UX)
 - Animations and transitions?
+  - **Answer:** iOS default animations only
 - Haptic feedback?
+  - **Answer:** Standard haptics (record start/stop, send success)
 
 ---
 
@@ -853,27 +905,35 @@ class KeychainManager {
 
 ## Permissions
 
+**Decision:** ✅ **Just-in-time permission requests**
+
 ### Required Permissions:
 
 **1. Microphone (NSMicrophoneUsageDescription):**
 ```
 "VoiceApp needs access to your microphone to record voice messages."
 ```
+**When to request:** When user taps record button for the first time
 
 **2. Notifications (UNUserNotificationCenter):**
 ```
 "Get notified when you receive new voice messages from your groups."
 ```
+**When to request:** After successful authentication and first login
 
 **3. Contacts (Optional - for finding friends):**
 ```
 "Find friends who are already using VoiceApp."
 ```
+**For MVP:** ❌ Skip contacts permission (post-MVP feature)
 
 **Questions:**
 - When to request permissions (upfront or just-in-time)?
+  - **Answer:** ✅ Just-in-time (better UX, less intimidating)
 - Graceful degradation if denied?
+  - **Answer:** Show explanation + Settings button to re-enable
 - Re-prompt strategy if initially denied?
+  - **Answer:** Show inline message when user tries to use feature
 
 ---
 
@@ -941,23 +1001,46 @@ class AppState: ObservableObject {
 
 ## Testing Strategy
 
-### Test Coverage
+**Decision:** ✅ **8-10 UI Tests for Critical Paths Only**
+
+**Philosophy (matches backend):**
+- "If a user wouldn't notice it broke, don't test it"
+- Focus on end-to-end user flows, not isolated components
+- Backend has 12 integration tests - iOS should match this approach
+
+### Test Coverage for MVP
+
+**UI Tests (8-10 total using XCUITest):**
+1. ✅ **Auth Flow** (2 tests)
+   - Phone number entry and verification
+   - Token exchange and login success
+2. ✅ **Group Management** (2 tests)
+   - Create group with members
+   - View group list
+3. ✅ **Recording & Sending** (2 tests)
+   - Record voice message and send
+   - Message appears in group after send
+4. ✅ **Play All Feature** (3 tests)
+   - Play All with unheard messages
+   - Messages marked as played
+   - Sequential playback
+5. ✅ **Push Notifications** (1 test)
+   - Receive notification and navigate to group
 
 **Unit Tests:**
-- [ ] ViewModels (business logic)
-- [ ] Services (API client, audio handling)
-- [ ] Utilities (formatters, validators)
-
-**UI Tests:**
-- [ ] Critical flows (auth, recording, playback)
-- [ ] Navigation
-- [ ] Accessibility
+- ❌ **NONE for MVP** - No isolated unit tests
+- Simple SwiftUI architecture doesn't require testing individual components
+- Can add post-MVP if needed
 
 **Questions:**
 - XCTest or third-party (Quick/Nimble)?
+  - **Answer:** XCUITest (native, no dependencies)
 - Mocking strategy for API calls?
+  - **Answer:** Use real staging backend for tests
 - Test coverage target?
+  - **Answer:** Critical paths only, not coverage %
 - Snapshot testing for UI?
+  - **Answer:** No, post-MVP feature
 
 ---
 
@@ -1021,14 +1104,16 @@ class AppState: ObservableObject {
 ## Open Questions Summary
 
 1. ✅ **Auth:** Firebase Authentication SDK (DECIDED)
-2. **Architecture:** MVVM, TCA, or simple SwiftUI?
-3. **Persistence:** Core Data, SwiftData, or file-based?
-4. **Audio Caching:** How much to cache? Eviction strategy?
-5. ❌ **Background Playback:** Required for MVP or post-launch? (POST-MVP)
-6. **Permissions:** Upfront or just-in-time requests?
-7. **Testing:** What level of test coverage?
-8. **Design:** Custom or iOS default components?
-9. **iOS Version:** Target iOS 17+ or support older versions?
+2. ✅ **Architecture:** Simple SwiftUI (Views + Services) - Fastest for MVP (DECIDED)
+3. ✅ **Persistence:** Keychain + UserDefaults only, NO local database (DECIDED)
+4. ✅ **Audio Caching:** NONE - Stream from S3 on-demand (DECIDED per MVP)
+5. ❌ **Background Playback:** Required for MVP or post-launch? (POST-MVP - Confirmed)
+6. ✅ **Permissions:** Just-in-time requests (mic on first record, notifications after auth) (DECIDED)
+7. ✅ **Testing:** 8-10 UI tests for critical paths only (DECIDED)
+8. ✅ **Design:** iOS default components, system colors, light mode only (DECIDED)
+9. ✅ **iOS Version:** iOS 17+ only (DECIDED per MVP)
+
+**ALL ARCHITECTURE DECISIONS COMPLETE!** ✅
 
 ---
 
