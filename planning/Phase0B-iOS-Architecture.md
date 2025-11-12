@@ -502,192 +502,154 @@ class GroupChatViewModel: ObservableObject {
 
 ### 4. Recording Flow
 
+**Decision:** ✅ **Minimal - Record → Send (no preview, no pause)**
+
 #### Flow:
 ```
-1. Tap record button
+1. Tap record button in GroupChatView
    ↓
 2. RecordingView (modal)
-   ├── Timer display
-   ├── Waveform visualization (optional)
+   ├── Timer display (MM:SS)
    ├── Cancel button
    └── Stop/Send button
    ↓
-3. On stop → preview
-   ├── Play preview
-   ├── Re-record
-   └── Send
+3. On stop → Upload to S3 immediately
+   ├── Show upload progress
+   └── Handle errors (retry option)
    ↓
-4. Upload to S3
-   ├── Show progress
-   ├── Allow background upload
-   └── Handle errors
+4. Create message record via API
    ↓
-5. Create message record
+5. Dismiss modal
    ↓
-6. Dismiss modal
-   ↓
-7. Message appears in chat
+6. Message appears in group chat
 ```
 
 **Questions:**
 - Allow pause/resume recording?
+  - **Answer:** ❌ NO - Keep it simple for MVP
 - Waveform visualization for MVP?
+  - **Answer:** ❌ NO - Post-MVP feature
 - Preview before sending?
+  - **Answer:** ❌ NO - Just send immediately
 - Max recording length (5 min)?
+  - **Answer:** ✅ YES - 5 minutes max per MVP
 - Audio quality/compression settings?
+  - **Answer:** See below
 
 **Audio Settings:**
 ```swift
 let audioSettings: [String: Any] = [
     AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
     AVSampleRateKey: 44100,
-    AVNumberOfChannelsKey: 1,
+    AVNumberOfChannelsKey: 1,  // Mono
     AVEncoderAudioQualityKey: AVAudioQuality.medium.rawValue,
-    AVEncoderBitRateKey: 32000  // 32 kbps
+    AVEncoderBitRateKey: 32000  // 32 kbps (good for voice)
 ]
-```
-
-**State Management:**
-```swift
-class RecordingViewModel: ObservableObject {
-    @Published var isRecording = false
-    @Published var recordingTime: TimeInterval = 0
-    @Published var audioURL: URL?
-    @Published var uploadProgress: Double = 0
-
-    private var audioRecorder: AVAudioRecorder?
-
-    func startRecording() { }
-    func stopRecording() { }
-    func uploadAndSend(to groupID: String) async { }
-}
 ```
 
 ---
 
 ### 5. Individual Message Playback
 
-#### Flow:
+**Decision:** ❌ **POST-MVP** (but eventual need, like transcripts)
+
+**Reasoning:**
+- MVP explicitly says "Play All only" (MVP doc line 38)
+- Focus on core "Play All" feature first
+- Will add after MVP launch based on user feedback
+- Similar priority to transcripts - needed eventually but not blocking launch
+
+**Post-MVP Implementation Notes:**
 ```
-1. Tap message play button
-   ↓
-2. Check if audio cached
-   ├─ YES → Play immediately
-   └─ NO → Download from S3
-       └─ Show progress
-   ↓
-3. Play audio
-   ├── Update UI (playing state)
-   ├── Show progress bar
-   └── Allow pause/seek
-   ↓
-4. On completion
-   ├── Mark as played (API call)
-   └── Reset UI
-```
-
-**Questions:**
-- Auto-play next message?
-- Playback speed control (MVP skip)?
-- Seek/scrub functionality?
-- Lock screen controls (MVP skip)?
-
-**State Management:**
-```swift
-class AudioPlayer: ObservableObject {
-    @Published var isPlaying = false
-    @Published var currentTime: TimeInterval = 0
-    @Published var duration: TimeInterval = 0
-
-    private var player: AVAudioPlayer?
-
-    func play(message: VoiceMessage) async { }
-    func pause() { }
-    func stop() { }
-}
+Future flow:
+1. Tap message in chat → Stream from S3 → Show progress
+2. Mark as played when finished
+3. Simple pause/play controls
 ```
 
 ---
 
 ### 6. Play All Feature (Key Feature!)
 
+**Decision:** ✅ **Full screen experience, stream sequentially**
+
 #### Flow:
 ```
 1. User opens group with unheard messages
    ↓
-2. Banner shows "Play All (8 min)" button
+2. Banner shows "Play All (X min)" button
    ↓
 3. Tap Play All
    ↓
-4. Fetch unheard messages from API
+4. Fetch unheard messages from API (GET /groups/:id/unheard)
    ↓
-5. Download first 2-3 messages
-   ↓
-6. PlayAllView (modal or full screen)
-   ├── Current message display
-   │   ├── Sender name
-   │   ├── Transcript
-   │   └── Progress indicator
-   ├── "Playing 3 of 5" label
-   ├── Overall progress bar
+5. PlayAllView (FULL SCREEN)
+   ├── Current message info
+   │   ├── Sender phone number
+   │   ├── Timestamp
+   │   └── Waveform (optional - if time permits)
+   ├── "Playing 3 of 5" counter
+   ├── Progress bar (current message)
+   ├── Overall progress (e.g., "8 min remaining")
    ├── Skip forward/back buttons
-   └── Stop button
+   └── Stop/Close button
    ↓
-7. Create AVQueuePlayer with all messages
+6. Stream with AVQueuePlayer (S3 URLs directly)
    ↓
-8. Auto-play with 0.5s pause between messages
+7. Auto-play sequentially (0.5s pause between)
    ↓
-9. Mark each as played when finished
+8. Mark each as played when finished (PUT /messages/:id/played)
    ↓
-10. On completion or stop
-    ↓
-11. Return to GroupChatView
+9. On completion or stop → Return to GroupChatView
 ```
 
 **Questions:**
 - Full screen or modal?
+  - **Answer:** ✅ FULL SCREEN for immersive experience
 - Show transcript during playback?
+  - **Answer:** ❌ NO - Post-MVP (transcription not in MVP)
 - Background playback (lock screen)?
+  - **Answer:** ❌ NO - Foreground only per MVP (line 54)
 - Handle interruptions (phone calls)?
+  - **Answer:** ✅ YES - Pause on interruption, resume after
 - Pre-download all or stream?
-
-**State Management:**
-```swift
-class PlayAllViewModel: ObservableObject {
-    @Published var messages: [VoiceMessage] = []
-    @Published var currentIndex = 0
-    @Published var isPlaying = false
-    @Published var currentTime: TimeInterval = 0
-    @Published var totalDuration: TimeInterval = 0
-
-    private var queuePlayer: AVQueuePlayer?
-
-    func startPlayAll(messages: [VoiceMessage]) async { }
-    func skipForward() { }
-    func skipBackward() { }
-    func stop() { }
-
-    private func markAsPlayed(_ messageID: String) async { }
-}
-```
+  - **Answer:** ✅ STREAM - No pre-download/caching
+- Waveform visualization?
+  - **Answer:** ⚠️ OPTIONAL - Add if time permits, not required
 
 **AVQueuePlayer Implementation:**
 ```swift
-func createQueuePlayer(messages: [VoiceMessage]) {
-    let playerItems = messages.compactMap { message in
-        guard let url = message.localAudioURL else { return nil }
-        return AVPlayerItem(url: url)
+struct PlayAllView: View {
+    @State private var messages: [VoiceMessage] = []
+    @State private var currentIndex = 0
+    @State private var queuePlayer: AVQueuePlayer?
+
+    func startPlayAll() async {
+        // Stream directly from S3 URLs
+        let playerItems = messages.map { message in
+            AVPlayerItem(url: message.audioURL)  // No localAudioURL, just stream
+        }
+
+        queuePlayer = AVQueuePlayer(items: playerItems)
+
+        // Observe when each message finishes
+        NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemDidPlayToEndTime,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            await self?.onMessageFinished()
+        }
+
+        queuePlayer?.play()
     }
 
-    queuePlayer = AVQueuePlayer(items: playerItems)
+    func onMessageFinished() async {
+        // Mark current message as played
+        let messageID = messages[currentIndex].id
+        try? await APIClient.shared.markAsPlayed(messageID)
 
-    // Observe when each item finishes
-    NotificationCenter.default.addObserver(
-        forName: .AVPlayerItemDidPlayToEndTime,
-        object: nil,
-        queue: .main
-    ) { [weak self] _ in
-        self?.onMessageFinished()
+        currentIndex += 1
     }
 }
 ```
