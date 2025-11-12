@@ -696,10 +696,95 @@ return { success: true };
 }
 ```
 
-**Questions:**
-- Support multiple devices per user?
-- How to handle token refresh?
-- Token expiration/cleanup?
+**Response:**
+```json
+{
+  "success": true,
+  "message": "Token registered"
+}
+```
+
+**MVP Decisions:**
+- **Multiple devices supported**: User can have multiple devices (iPhone + iPad), store array of tokens
+- **Register on every app launch**: iOS calls this endpoint every time app opens (idempotent)
+  - If token exists → update `lastUsed` date
+  - If token is new → add to array
+- **Cleanup on failure**: When push notification fails (invalid token), remove it from array
+- **Simple and automatic**: No special "refresh" logic needed
+
+**How it works:**
+
+**iOS side:**
+```swift
+// Called every time app launches
+func application(_ application: UIApplication,
+                 didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+    let token = deviceToken.map { String(format: "%02.2hhx", $0) }.joined()
+
+    // Always send to backend (idempotent)
+    apiClient.post("/notifications/register", body: ["deviceToken": token])
+}
+```
+
+**Backend implementation:**
+```javascript
+router.post('/notifications/register', async (req, res) => {
+  const { deviceToken } = req.body;
+  const currentUserID = req.user.userID; // From JWT
+
+  const user = await User.findOne({ userID: currentUserID });
+
+  // Check if token already exists
+  const existingToken = user.deviceTokens.find(dt => dt.token === deviceToken);
+
+  if (existingToken) {
+    // Token already registered - update lastUsed date
+    await User.updateOne(
+      { userID: currentUserID, 'deviceTokens.token': deviceToken },
+      { $set: { 'deviceTokens.$.lastUsed': new Date() } }
+    );
+    return res.json({ success: true, message: "Token already registered" });
+  } else {
+    // New token - add to array
+    await User.updateOne(
+      { userID: currentUserID },
+      {
+        $push: {
+          deviceTokens: {
+            token: deviceToken,
+            platform: 'ios',
+            registeredAt: new Date(),
+            lastUsed: new Date()
+          }
+        }
+      }
+    );
+    return res.json({ success: true, message: "New token registered" });
+  }
+});
+```
+
+**Cleanup on push failure:**
+```javascript
+// When sending push notification fails
+async function sendPushNotification(userID, notification) {
+  const user = await User.findOne({ userID });
+
+  for (const deviceToken of user.deviceTokens) {
+    try {
+      await apnsClient.send(notification, deviceToken.token);
+    } catch (error) {
+      if (error.statusCode === 410) {
+        // Token is invalid/expired - remove it
+        await User.updateOne(
+          { userID },
+          { $pull: { deviceTokens: { token: deviceToken.token } } }
+        );
+      }
+    }
+  }
+}
+```
 
 ---
 
