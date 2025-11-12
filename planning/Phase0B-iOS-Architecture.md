@@ -220,31 +220,22 @@ VoiceApp/
 ├── Views/
 │   ├── Auth/
 │   │   ├── LoginView.swift
-│   │   ├── PhoneVerificationView.swift
-│   │   └── OnboardingView.swift
+│   │   └── PhoneVerificationView.swift
 │   ├── Groups/
 │   │   ├── GroupListView.swift
 │   │   ├── CreateGroupView.swift
-│   │   └── GroupSettingsView.swift
+│   │   └── GroupChatView.swift
 │   ├── Messages/
-│   │   ├── GroupChatView.swift
 │   │   ├── MessageRowView.swift
 │   │   ├── RecordingView.swift
 │   │   └── PlayAllView.swift
 │   └── Shared/
 │       └── Components/
-├── ViewModels/
-│   ├── AuthViewModel.swift
-│   ├── GroupListViewModel.swift
-│   ├── GroupChatViewModel.swift
-│   ├── RecordingViewModel.swift
-│   └── PlayAllViewModel.swift
 ├── Services/
 │   ├── APIClient.swift
 │   ├── FirebaseAuthService.swift  # Wraps Firebase SDK
 │   ├── AudioRecorder.swift
-│   ├── AudioPlayer.swift
-│   ├── AudioCache.swift
+│   ├── AudioPlayer.swift          # For Play All streaming
 │   ├── NotificationManager.swift
 │   └── KeychainManager.swift
 ├── Utils/
@@ -256,10 +247,11 @@ VoiceApp/
     └── Info.plist
 ```
 
-**Questions:**
-- Use single target or modularize?
-- Swift Package Manager for dependencies?
-- Folder structure preferences?
+**Notes:**
+- No ViewModels folder (Simple SwiftUI - logic in views)
+- No AudioCache.swift (streaming only, no caching)
+- Single target for MVP (no modularization yet)
+- Dependencies via Swift Package Manager (Firebase SDK)
 
 ---
 
@@ -271,17 +263,17 @@ VoiceApp/
 struct User: Codable, Identifiable {
     let id: String  // userID from backend
     let phoneNumber: String
-    var displayName: String
     let createdAt: Date
 
-    // Local only
+    // Local only (not from backend)
     var deviceToken: String?
 }
 ```
 
-**Questions:**
-- Profile picture for MVP?
-- User settings to store locally?
+**Decision:** ✅ **No displayName for MVP**
+- Backend schema has no displayName field
+- Display phone number in UI
+- Can add displayName post-MVP if needed
 
 ---
 
@@ -291,32 +283,22 @@ struct User: Codable, Identifiable {
 struct Group: Codable, Identifiable {
     let id: String  // groupID
     var name: String
-    let createdBy: String  // userID
     var members: [GroupMember]
     let createdAt: Date
-
-    // Computed/local
-    var unreadCount: Int = 0
-    var lastMessage: VoiceMessage?
 }
 
 struct GroupMember: Codable, Identifiable {
     let id: String  // userID
-    let displayName: String
     let phoneNumber: String
-    let role: MemberRole
     let joinedAt: Date
-}
-
-enum MemberRole: String, Codable {
-    case admin
-    case member
 }
 ```
 
-**Questions:**
-- Cache full member details or fetch on-demand?
-- Group avatars for MVP?
+**Decision:** ✅ **No admin role - all members equal**
+- Backend has no admin role (decision #148)
+- All members can add/remove others
+- No displayName field (not in backend schema)
+- Fetch members on-demand (no local cache)
 
 ---
 
@@ -327,35 +309,28 @@ struct VoiceMessage: Codable, Identifiable {
     let id: String  // messageID
     let groupID: String
     let senderID: String
-    let senderName: String  // Denormalized for display
-    let audioURL: URL
+    let audioURL: URL  // S3 URL for streaming
     let duration: TimeInterval
     let timestamp: Date
     let expiresAt: Date
-    var transcript: Transcript
-    var isPlayedByMe: Bool
+    var transcript: String?  // Nullable for MVP
+    var playedBy: [String]  // Array of userIDs
+    let createdAt: Date
 
-    // Local only
-    var localAudioURL: URL?  // Cached file path
-    var isDownloading: Bool = false
-    var downloadProgress: Double = 0.0
-}
-
-struct Transcript: Codable {
-    var text: String?
-    var status: TranscriptStatus
-}
-
-enum TranscriptStatus: String, Codable {
-    case pending
-    case completed
-    case failed
+    // Computed property
+    var isPlayedByMe: Bool {
+        // Check if current user ID is in playedBy array
+        guard let currentUserID = KeychainManager.shared.getUserID() else { return false }
+        return playedBy.contains(currentUserID)
+    }
 }
 ```
 
-**Questions:**
-- Store played state locally or rely on backend?
-- How to handle partial downloads?
+**Decision:** ✅ **No caching fields - stream only**
+- Removed: localAudioURL, isDownloading, downloadProgress
+- Backend tracks playedBy[] array
+- Transcript is nullable String (post-MVP feature)
+- Stream audio directly from S3 URLs
 
 ---
 
