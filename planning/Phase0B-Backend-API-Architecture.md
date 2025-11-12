@@ -2951,47 +2951,161 @@ app.use(cors({
 
 ## Open Questions Summary
 
-### Decided ✅
-1. ✅ **Auth:** Firebase Authentication + custom JWT
+### All Decisions Made ✅
+
+**Architecture & Stack:**
+1. ✅ **Auth:** Firebase Authentication + custom JWT (30-day expiration)
 2. ✅ **Deployment:** Monolithic Express app on single ECS Fargate task
-3. ✅ **Database:** MongoDB Atlas (managed)
-4. ✅ **Caching:** No Redis for MVP
-5. ✅ **Language:** TypeScript (for type safety and maintainability)
-6. ✅ **Validation:** Zod (TypeScript-native with automatic type inference)
-7. ✅ **ORM/ODM:** Mongoose (best for MongoDB with nested arrays)
-8. ✅ **Testing:** Critical path integration tests only (12 tests total)
+3. ✅ **Database:** MongoDB Atlas (managed, no Redis)
+4. ✅ **Language:** TypeScript with strict mode
+5. ✅ **Validation:** Zod (TypeScript-native with automatic type inference)
+6. ✅ **ORM/ODM:** Mongoose (best for MongoDB with nested arrays)
+
+**API Design:**
+7. ✅ **API Endpoints:** Single POST /auth, no admin role, Play All focus
+8. ✅ **Data Models:** Simplified schemas, transcript field as null (future-proof)
 9. ✅ **API Versioning:** No versioning for MVP
-10. ✅ **Rate Limiting:** No rate limiting for MVP
-11. ✅ **Environment Config:** Simple .env + ECS environment variables
-12. ✅ **API Endpoints:** Single POST /auth, no admin role, Play All focus
-13. ✅ **Data Models:** Simplified schemas, transcript field as null (future-proof)
+10. ✅ **Rate Limiting:** No rate limiting for MVP (Firebase handles auth)
 
-### Post-MVP ❌
-- ❌ **Transcription:** Lambda vs ECS worker? (POST-MVP)
-- ❌ **Job Queue:** SQS for transcription (POST-MVP)
-- ❌ **Redis:** Caching layer (POST-MVP if needed)
-- ❌ **Rate Limiting:** AWS API Gateway or express-rate-limit (POST-MVP)
-- ❌ **API Versioning:** URL versioning /v1/ (POST-MVP)
-- ❌ **Secrets Manager:** AWS Secrets Manager (POST-MVP, using env vars for MVP)
+**Testing:**
+11. ✅ **Testing:** Critical path integration tests only (12 tests total)
+12. ✅ **Test Gatekeeper:** Strict Test Justification Template required
 
-### Still To Decide
-- **Deployment:** Docker configuration details (multi-stage build, base image, health check)
-- **Deployment:** ECS configuration (CPU/memory, load balancer, auto-scaling)
-- **Monitoring:** CloudWatch only vs Datadog/New Relic
-- **Logging:** Structured logging format, retention period, PII handling
-- **Security:** CORS configuration, audit logging requirements
+**Deployment:**
+13. ✅ **Docker Build:** Single-stage build with node:20-slim
+14. ✅ **Health Check:** GET /health endpoint with database ping
+15. ✅ **Graceful Shutdown:** SIGTERM handler with 30s timeout
+16. ✅ **ECS Resources:** 0.25 vCPU / 512 MB (1 task, no auto-scaling)
+17. ✅ **Load Balancer:** Application Load Balancer with HTTPS
+18. ✅ **Service Discovery:** No (monolithic architecture)
+
+**Environment & Config:**
+19. ✅ **Environment Config:** Simple .env + ECS environment variables (no Secrets Manager)
+20. ✅ **Firebase Config:** 3 separate env vars (project ID, private key, client email)
+21. ✅ **APNs Config:** Environment variables (key ID, team ID, key)
+
+**Monitoring & Logging:**
+22. ✅ **Monitoring:** CloudWatch only (no Datadog/New Relic)
+23. ✅ **Metrics:** Built-in only (CPU, memory, ALB stats)
+24. ✅ **Alerting:** Email alerts via SNS (memory, errors, response time)
+25. ✅ **Logging Format:** Structured JSON with PII handling rules
+26. ✅ **Log Retention:** 7 days (free tier)
+27. ✅ **PII Handling:** Never log phone numbers, tokens, or sensitive data
+
+**Security:**
+28. ✅ **HTTPS:** Via ALB with free SSL certificate
+29. ✅ **S3 Encryption:** Encryption at rest enabled (AES256)
+30. ✅ **CORS:** Configured for iOS app origins
+31. ✅ **API Key:** No (JWT is sufficient)
+32. ✅ **IAM Roles:** Least privilege (S3 read/write, SNS publish only)
+
+---
+
+### Post-MVP Features ❌
+
+**Transcription:**
+- ❌ Job queue (SQS)
+- ❌ Lambda vs ECS worker
+- ❌ OpenAI Whisper integration
+
+**Performance & Scale:**
+- ❌ Redis caching layer
+- ❌ Multiple ECS tasks with auto-scaling
+- ❌ Multi-stage Docker build
+- ❌ Custom CloudWatch metrics
+
+**Security & Compliance:**
+- ❌ Rate limiting (AWS API Gateway or express-rate-limit)
+- ❌ AWS Secrets Manager
+- ❌ Web Application Firewall (WAF)
+- ❌ DDoS protection (AWS Shield)
+- ❌ Audit logging (CloudTrail)
+- ❌ Penetration testing
+
+**API Evolution:**
+- ❌ API versioning (URL-based /v1/, /v2/)
+- ❌ API documentation (Swagger/OpenAPI)
+
+---
+
+### MVP Cost Summary
+
+**Monthly infrastructure costs:**
+```
+ECS Fargate (0.25 vCPU / 512 MB):     $7/month
+Application Load Balancer:            $16/month
+MongoDB Atlas (free tier or paid):    $0-25/month
+S3 storage (audio files):             $1-5/month
+Data transfer (first 100GB free):     $0-1/month
+CloudWatch Logs (7-day retention):    $0 (free tier)
+
+Total: ~$25-50/month
+```
+
+**Why this is production-ready:**
+- HTTPS with free SSL
+- Health checks and auto-restart
+- Structured logging
+- Email alerts for issues
+- All security measures in place
+- Scales to ~100 users
 
 ---
 
 ## Next Steps
 
-- [ ] Answer open questions
-- [ ] Design detailed API request/response schemas
-- [ ] Create sequence diagrams for critical flows
-- [ ] Prototype phone verification flow
-- [ ] Set up local development environment
-- [ ] Create first endpoint (health check)
+### Phase 1: Backend Implementation
+
+**✅ Architecture Complete** - All 32 decisions documented
+
+**Ready to build:**
+
+1. **Set up project structure**
+   - Initialize TypeScript project
+   - Install dependencies (Express, Mongoose, Zod, Firebase Admin, AWS SDK)
+   - Create folder structure (models, routes, middleware, services, utils)
+   - Add Dockerfile and docker-compose.yml
+
+2. **Implement core features** (in order)
+   - Health check endpoint (GET /health)
+   - Authentication (POST /auth with Firebase)
+   - JWT middleware
+   - User model (Mongoose schema)
+   - Group CRUD (5 endpoints)
+   - Message endpoints (5 endpoints)
+   - Push notifications (1 endpoint)
+
+3. **Write tests**
+   - Set up Jest + supertest + mongodb-memory-server
+   - Write 12 integration tests (critical paths only)
+   - Use Test Justification Template for any additions
+
+4. **Deploy to AWS**
+   - Create ECR repository
+   - Build and push Docker image
+   - Set up ECS Fargate cluster
+   - Configure ALB with HTTPS
+   - Set up CloudWatch alarms + SNS
+   - Configure environment variables
+
+5. **Validate MVP**
+   - Test all endpoints with Postman
+   - Verify health checks working
+   - Check CloudWatch logs
+   - Test push notifications
+   - Verify 48-hour message expiration
 
 ---
 
-**Last Updated:** November 11, 2025
+### iOS Architecture (Next)
+
+After backend is deployed, work on:
+- `Phase0B-iOS-Architecture.md` alignment with MVP scope
+- SwiftUI architecture decisions
+- AVQueuePlayer implementation for Play All
+- Firebase Authentication integration
+- API client with JWT handling
+
+---
+
+**Last Updated:** January 12, 2025
