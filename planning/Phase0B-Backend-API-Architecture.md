@@ -1446,46 +1446,134 @@ In AWS ECS Console, add environment variables to task definition:
 
 ## Project Structure
 
+### ✅ Decision: TypeScript
+
+**Why TypeScript:**
+- Type safety catches errors at compile time
+- Better IDE autocomplete and refactoring
+- Industry standard for Node.js projects
+- Better for long-term maintainability
+
+**Build setup:**
+- Use `ts-node` for development
+- Compile to `dist/` for production
+- Source maps for debugging
+
+---
+
+### MVP Structure (TypeScript)
+
 ```
 backend/
 ├── src/
-│   ├── index.js              # App entry point
+│   ├── index.ts              # App entry point
 │   ├── config/
-│   │   └── index.js          # Configuration management
+│   │   └── index.ts          # Configuration management
 │   ├── models/
-│   │   ├── User.js
-│   │   ├── Group.js
-│   │   └── VoiceMessage.js
+│   │   ├── User.ts
+│   │   ├── Group.ts
+│   │   └── VoiceMessage.ts
 │   ├── routes/
-│   │   ├── auth.js
-│   │   ├── groups.js
-│   │   ├── messages.js
-│   │   └── notifications.js
+│   │   ├── auth.ts
+│   │   ├── groups.ts
+│   │   ├── messages.ts
+│   │   └── notifications.ts
 │   ├── middleware/
-│   │   ├── auth.js           # JWT verification
-│   │   ├── errorHandler.js
-│   │   └── validation.js
+│   │   ├── auth.ts           # JWT verification
+│   │   ├── errorHandler.ts
+│   │   └── validation.ts
 │   ├── services/
-│   │   ├── s3Service.js      # S3 operations
-│   │   ├── sqsService.js     # Queue operations
-│   │   ├── apnsService.js    # Push notifications
-│   │   └── authService.js    # Phone verification
-│   ├── workers/
-│   │   └── transcriptionWorker.js
+│   │   ├── s3Service.ts      # S3 operations
+│   │   ├── apnsService.ts    # Push notifications
+│   │   └── authService.ts    # Firebase verification
+│   ├── types/
+│   │   ├── express.d.ts      # Express type extensions
+│   │   └── index.ts          # Shared types
 │   └── utils/
-│       ├── logger.js
-│       └── validators.js
+│       ├── logger.ts
+│       └── validators.ts
+├── dist/                      # Compiled output (gitignored)
 ├── tests/
 ├── Dockerfile
 ├── package.json
+├── tsconfig.json
 └── README.md
 ```
 
-**Questions:**
-- Use TypeScript or JavaScript?
-- Validation library (Joi? Zod? express-validator?)
-- ORM/ODM (Mongoose? Prisma? plain MongoDB driver?)
-- Testing strategy (unit tests? integration tests?)
+**Removed for MVP (Post-MVP):**
+```
+├── services/
+│   ├── ~~sqsService.ts~~            # ❌ No transcription queue for MVP
+├── workers/
+│   └── ~~transcriptionWorker.ts~~   # ❌ No transcription for MVP
+```
+
+---
+
+### TypeScript Configuration (tsconfig.json)
+
+```json
+{
+  "compilerOptions": {
+    "target": "ES2020",
+    "module": "commonjs",
+    "lib": ["ES2020"],
+    "outDir": "./dist",
+    "rootDir": "./src",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+    "moduleResolution": "node",
+    "sourceMap": true
+  },
+  "include": ["src/**/*"],
+  "exclude": ["node_modules", "dist", "tests"]
+}
+```
+
+---
+
+### Package.json Scripts
+
+```json
+{
+  "scripts": {
+    "dev": "ts-node-dev --respawn --transpile-only src/index.ts",
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "type-check": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/express": "^4.17.21",
+    "@types/node": "^20.10.0",
+    "ts-node": "^10.9.2",
+    "ts-node-dev": "^2.0.0",
+    "typescript": "^5.3.3"
+  }
+}
+```
+
+---
+
+### Still To Decide
+
+**Question 2: Validation library?**
+- Zod? (TypeScript-first, generates types)
+- Joi? (Popular, mature)
+- express-validator? (Express-specific)
+
+**Question 3: ORM/ODM?**
+- Mongoose? (Most popular for MongoDB)
+- Prisma? (Type-safe, modern)
+- Plain MongoDB driver? (No abstraction)
+
+**Question 4: Testing strategy?**
+- Unit tests only?
+- Integration tests only?
+- Both?
+- Skip tests for MVP?
 
 ---
 
