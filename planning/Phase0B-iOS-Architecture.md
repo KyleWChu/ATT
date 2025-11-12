@@ -87,21 +87,63 @@ Services/
 - [ ] **Core Data** - Full ORM, complex
 - [ ] **SwiftData** - New iOS 17+, simpler
 - [ ] **Realm** - Third-party, good for sync
-- [ ] **File System + UserDefaults** - Simplest for MVP
+- [x] **Keychain + UserDefaults** - Minimal persistence for MVP
 
 **Questions:**
 - How much data to store locally?
+  - **Answer:** Minimal - auth tokens only. Backend is source of truth.
 - Offline support required for MVP?
+  - **Answer:** NO - MVP explicitly requires network connection.
 - iOS version target (17+ or earlier)?
+  - **Answer:** iOS 17+ only (already decided).
+
+**Decision:** ✅ **Keychain + UserDefaults Only (NO local database, NO caching)**
+
+**Reasoning:**
+- Matches backend decision: No Redis cache, MongoDB is source of truth
+- MVP says "No local caching - Stream audio on-demand"
+- Simplest implementation for 2-3 week timeline
+- Messages expire after 48 hours - caching is pointless
+- Network required anyway for audio streaming
+- Can add caching post-MVP if performance issues arise
 
 **What to Store:**
-- [ ] User profile
-- [ ] Group list
-- [ ] Message metadata (recent messages only?)
-- [ ] Cached audio files
-- [ ] Playback state
 
-**Decision:** _TBD_
+**Keychain (secure):**
+- ✅ JWT token (30-day expiration from backend)
+- ✅ User ID
+
+**UserDefaults (minimal app state):**
+- ✅ Last opened group ID (optional UX improvement, NOT a cache)
+- ✅ Firebase verification ID (temporary, during auth flow)
+
+**File System (temporary only):**
+- ✅ Recording in progress (deleted after upload or cancel)
+
+**What NOT to Store:**
+- ❌ User profile cache
+- ❌ Group list cache
+- ❌ Message metadata cache
+- ❌ Cached audio files
+- ❌ Playback state (backend tracks via `playedBy[]` array)
+- ❌ Any persistent local database
+
+**Data Flow:**
+```swift
+// Every view fetches fresh data from backend
+GroupListView.onAppear {
+    groups = try await APIClient.fetchGroups()  // No cache
+}
+
+GroupChatView.onAppear {
+    messages = try await APIClient.fetchMessages(groupID)  // No cache
+}
+
+PlayAllView.onAppear {
+    unheard = try await APIClient.fetchUnheardMessages(groupID)  // No cache
+    // Stream audio from S3 URLs directly, no download
+}
+```
 
 ---
 
@@ -120,11 +162,40 @@ Services/
 
 **Questions:**
 - Cache all audio files or stream?
+  - **Answer:** Stream only. NO caching.
 - How much disk space to allow?
+  - **Answer:** N/A - No audio caching.
 - Cache eviction strategy (LRU, time-based)?
+  - **Answer:** N/A - No audio caching.
 - Pre-download for "Play All"?
+  - **Answer:** NO - Stream sequentially as messages play.
 
-**Decision:** _TBD_
+**Decision:** ✅ **NO Audio Caching - Stream from S3 on-demand**
+
+**Reasoning:**
+- MVP explicitly says "No local audio caching"
+- Messages expire after 48 hours - no point caching
+- Audio files are large (voice messages up to 5 min)
+- Network required anyway (no offline mode)
+- Simplifies implementation significantly
+- Can add caching post-MVP if needed
+
+**Implementation:**
+```swift
+// Play All: Stream messages sequentially
+class PlayAllViewModel: ObservableObject {
+    func startPlayAll(messages: [VoiceMessage]) async {
+        for message in messages {
+            // Stream directly from S3 URL (no download)
+            let playerItem = AVPlayerItem(url: message.audioURL)
+            queuePlayer.insert(playerItem, after: nil)
+        }
+        queuePlayer.play()
+    }
+}
+```
+
+**No AudioCache service needed for MVP.**
 
 ---
 
@@ -1077,8 +1148,8 @@ class AppState: ObservableObject {
 
 1. ✅ **Auth:** Firebase Authentication SDK (DECIDED)
 2. ✅ **Architecture:** Simple SwiftUI (Views + Services) - Fastest for MVP (DECIDED)
-3. **Persistence:** Core Data, SwiftData, or file-based? (TBD - Section 3)
-4. **Audio Caching:** How much to cache? Eviction strategy? (TBD - Section 4)
+3. ✅ **Persistence:** Keychain + UserDefaults only, NO local database (DECIDED)
+4. ✅ **Audio Caching:** NONE - Stream from S3 on-demand (DECIDED per MVP)
 5. ❌ **Background Playback:** Required for MVP or post-launch? (POST-MVP - Confirmed)
 6. **Permissions:** Upfront or just-in-time requests? (TBD - Later Section)
 7. ✅ **Testing:** 8-10 UI tests for critical paths only (DECIDED)
