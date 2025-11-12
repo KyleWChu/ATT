@@ -1230,30 +1230,42 @@ if (!group.members.includes(userID)) {
 
 ## API Versioning
 
-**Question:** Do we need API versioning for MVP?
+**Decision: ✅ No API versioning for MVP**
 
-**Options:**
-- [ ] No versioning (move fast, breaking changes OK)
-- [ ] URL versioning (`/v1/groups`)
-- [ ] Header versioning (`API-Version: 1`)
+**Why skip versioning:**
+- MVP has small user base (controlled testing)
+- Can make breaking changes quickly
+- Less complexity in routing and deployment
+- Faster iteration speed
 
-**Decision:** _TBD_
+**When to add versioning:**
+- When app is in production with many users
+- When backward compatibility becomes important
+- Use URL versioning (`/v1/groups`, `/v2/groups`) when needed
+
+**MVP approach:** Move fast, break things if needed. Communicate changes to beta testers.
 
 ---
 
 ## Rate Limiting
 
-**Endpoints to Rate Limit:**
-- [ ] Auth endpoints (prevent brute force)
-- [ ] File upload endpoints (prevent abuse)
-- [ ] Message sending (prevent spam)
+**Decision: ✅ No rate limiting for MVP**
 
-**Questions:**
-- Use API Gateway rate limiting or implement in app?
-- Rate limit per user or per IP?
-- Different limits for different endpoints?
+**Why skip for MVP:**
+- Small, controlled user base (no abuse risk yet)
+- **Firebase already rate limits** phone verification (prevents auth abuse)
+- Adds complexity and testing overhead
+- Can add later when traffic patterns are understood
 
-**Decision:** _TBD_
+**When to add rate limiting:**
+- After launch with real user traffic
+- Use **AWS API Gateway rate limiting** (simplest option):
+  - No code changes needed
+  - Configure in AWS Console
+  - Per-user or per-IP limits
+- Or use **express-rate-limit** middleware if needed
+
+**MVP approach:** Trust your users during beta, add protection at scale.
 
 ---
 
