@@ -2451,65 +2451,501 @@ Total: ~$23-26/month
 
 ## Monitoring & Logging
 
-### Metrics to Track
+### ✅ Decision Summary
+- **Monitoring:** CloudWatch only (no Datadog/New Relic)
+- **Metrics:** Built-in only (CPU, memory, task count)
+- **Alerting:** Basic email alerts via SNS
+- **Logging format:** Structured JSON
+- **Log retention:** 7 days
+- **PII handling:** Never log phone numbers or sensitive data
 
-**Application Metrics:**
-- [ ] API request count by endpoint
-- [ ] Response times
-- [ ] Error rates
-- [ ] Message upload success/failure rates
-- [ ] Transcription job processing time
-- [ ] Push notification delivery rates
+---
 
-**Business Metrics:**
-- [ ] Daily active users
-- [ ] Messages sent per day
-- [ ] Average message duration
-- [ ] "Play All" usage
+### CloudWatch Metrics (Built-in)
 
-**Questions:**
-- Use CloudWatch only or add Datadog/New Relic?
-- Custom metrics or rely on built-in?
-- Alerting thresholds?
+**Automatic metrics from ECS:**
+- CPU utilization (%)
+- Memory utilization (%)
+- Network in/out (bytes)
+- Task count
 
-### Logging Strategy
+**Automatic metrics from ALB:**
+- Request count
+- Target response time
+- HTTP 4xx/5xx errors
+- Active connection count
 
-**What to Log:**
-- All API requests (with sanitized data)
-- Errors and exceptions
-- Authentication events
-- Job processing events
+**Why built-in metrics are enough for MVP:**
+- Free (included in ECS/ALB pricing)
+- Cover all critical performance indicators
+- Custom metrics cost $0.30/metric/month (not worth it yet)
 
-**Questions:**
-- Structured logging format (JSON)?
-- Log aggregation (CloudWatch Logs Insights)?
-- Log retention period?
-- PII handling in logs?
+**Post-MVP custom metrics:**
+- Messages sent per day
+- Play All usage count
+- Average message duration
+- Push notification delivery rate
+
+---
+
+### CloudWatch Alarms
+
+**Set up basic email alerts:**
+
+```yaml
+# High memory usage
+Alarm: MemoryUtilization > 80%
+Period: 5 minutes
+Action: Send email via SNS
+
+# Task stopped unexpectedly
+Alarm: TaskCount < 1
+Period: 1 minute
+Action: Send email via SNS
+
+# High error rate
+Alarm: ALB 5xx errors > 10
+Period: 5 minutes
+Action: Send email via SNS
+
+# High response time
+Alarm: Target response time > 2 seconds
+Period: 5 minutes
+Action: Send email via SNS (warning, not critical)
+```
+
+**SNS Topic setup:**
+```bash
+# Create SNS topic
+aws sns create-topic --name voice-messages-alerts
+
+# Subscribe your email
+aws sns subscribe \
+  --topic-arn arn:aws:sns:us-east-1:123456:voice-messages-alerts \
+  --protocol email \
+  --notification-endpoint your-email@example.com
+```
+
+---
+
+### Structured JSON Logging
+
+**Logger utility (src/utils/logger.ts):**
+
+```typescript
+export const logger = {
+  info: (message: string, metadata?: Record<string, any>) => {
+    console.log(JSON.stringify({
+      level: 'info',
+      message,
+      timestamp: new Date().toISOString(),
+      ...metadata
+    }));
+  },
+
+  error: (message: string, error?: Error, metadata?: Record<string, any>) => {
+    console.error(JSON.stringify({
+      level: 'error',
+      message,
+      error: error?.message,
+      stack: error?.stack,
+      timestamp: new Date().toISOString(),
+      ...metadata
+    }));
+  },
+
+  warn: (message: string, metadata?: Record<string, any>) => {
+    console.warn(JSON.stringify({
+      level: 'warn',
+      message,
+      timestamp: new Date().toISOString(),
+      ...metadata
+    }));
+  }
+};
+```
+
+**Usage examples:**
+
+```typescript
+// ✅ Good: Structured, no PII
+logger.info('User authenticated', {
+  userID: user.userID,
+  method: 'firebase'
+});
+
+// ✅ Good: Error logging with context
+logger.error('Message creation failed', error, {
+  groupID: group.groupID,
+  duration: duration
+});
+
+// ❌ Bad: Logging PII
+logger.info('User registered', {
+  phoneNumber: '+1234567890'  // NEVER LOG PHONE NUMBERS
+});
+```
+
+---
+
+### PII Handling Rules
+
+**NEVER log:**
+- ❌ Phone numbers
+- ❌ Full names (if added later)
+- ❌ Device tokens
+- ❌ JWT tokens
+- ❌ Firebase tokens
+- ❌ Audio file URLs (contains user content)
+
+**Safe to log:**
+- ✅ User IDs (UUIDs)
+- ✅ Group IDs
+- ✅ Message IDs
+- ✅ HTTP status codes
+- ✅ Error messages (without user data)
+- ✅ Durations, counts, timestamps
+
+**Request logging middleware:**
+
+```typescript
+app.use((req, res, next) => {
+  const start = Date.now();
+
+  res.on('finish', () => {
+    logger.info('API request', {
+      method: req.method,
+      path: req.path,
+      statusCode: res.statusCode,
+      duration: Date.now() - start,
+      userID: req.user?.userID,  // ✅ ID only, not phone
+      ip: req.ip
+    });
+  });
+
+  next();
+});
+```
+
+---
+
+### CloudWatch Logs
+
+**Configuration:**
+- Log group: `/ecs/voice-messages-backend`
+- Retention: 7 days (free tier)
+- Cost: Free tier includes 5GB ingestion + 5GB storage
+
+**Querying with CloudWatch Logs Insights:**
+
+```sql
+-- Find all errors
+fields @timestamp, level, message, error
+| filter level = "error"
+| sort @timestamp desc
+| limit 20
+
+-- Find slow requests
+fields @timestamp, message, metadata.duration
+| filter message = "API request"
+| filter metadata.duration > 1000
+| sort metadata.duration desc
+
+-- Count requests by endpoint
+fields metadata.path
+| filter message = "API request"
+| stats count() by metadata.path
+```
+
+**Post-MVP:** Increase retention to 30 days (~$3/month)
 
 ---
 
 ## Security Considerations
 
-### Data Security
+### ✅ Decision Summary
+- **HTTPS:** Yes, via ALB with free SSL certificate
+- **S3 Encryption:** Yes, encryption at rest enabled
+- **Input validation:** Zod validation on all endpoints
+- **CORS:** Yes, configured for iOS app
+- **API Key:** No, JWT is sufficient
+- **Rate Limiting:** No for MVP (Firebase handles auth rate limiting)
 
-- [ ] Encrypt audio files in S3
-- [ ] Use HTTPS only
-- [ ] Sanitize user inputs
-- [ ] Protect against SQL/NoSQL injection
-- [ ] Rate limiting to prevent abuse
-- [ ] Validate file uploads (type, size)
+---
 
-### Access Control
+### Data Security (MVP)
 
-- [ ] JWT token validation on all protected routes
-- [ ] Group membership verification
-- [ ] S3 presigned URLs with short expiration
-- [ ] Principle of least privilege for IAM roles
+#### ✅ HTTPS Only
 
-**Questions:**
-- CORS configuration?
-- API key for mobile clients?
-- Audit logging for sensitive operations?
+**Implementation:**
+- ALB terminates HTTPS (port 443)
+- Free SSL certificate from AWS Certificate Manager
+- HTTP (port 80) redirects to HTTPS
+- iOS app enforces HTTPS (App Transport Security)
+
+**ALB Listener configuration:**
+```yaml
+Listeners:
+  - Port: 80 (HTTP)
+    Action: Redirect to HTTPS
+  - Port: 443 (HTTPS)
+    SSL Certificate: ACM certificate
+    Action: Forward to ECS target group
+```
+
+---
+
+#### ✅ S3 Encryption at Rest
+
+**Enable in S3 bucket settings:**
+```bash
+aws s3api put-bucket-encryption \
+  --bucket voice-messages-prod \
+  --server-side-encryption-configuration '{
+    "Rules": [{
+      "ApplyServerSideEncryptionByDefault": {
+        "SSEAlgorithm": "AES256"
+      }
+    }]
+  }'
+```
+
+**Why:**
+- Free (no extra cost)
+- Protects audio files at rest
+- Automatic encryption/decryption
+- Meets basic compliance requirements
+
+**S3 presigned URLs:**
+- 15 minute expiration (already decided)
+- Short-lived access prevents URL sharing
+- Each upload gets unique URL
+
+---
+
+#### ✅ Input Validation (Zod)
+
+**Already covered in API Endpoints section:**
+- Zod validates all request bodies
+- Type checking prevents injection
+- Sanitizes inputs automatically
+
+**MongoDB injection protection:**
+```typescript
+// ✅ Safe: Mongoose + Zod prevent injection
+const user = await User.findOne({ userID: validatedUserID });
+
+// ❌ Would be unsafe without validation
+const user = await User.findOne({ userID: req.body.userID }); // Raw input
+```
+
+**Why Zod + Mongoose = Safe:**
+- Zod validates types (string, number, etc.)
+- Mongoose parameterizes queries (no string interpolation)
+- No need for additional sanitization
+
+---
+
+#### ✅ File Upload Validation
+
+**Presigned URL generation validates:**
+```typescript
+const uploadSchema = z.object({
+  duration: z.number().min(1).max(300), // 1-300 seconds
+  contentType: z.enum(['audio/m4a', 'audio/mp4', 'audio/mpeg']) // Only audio
+});
+
+// Generate presigned URL only if valid
+const { duration, contentType } = uploadSchema.parse(req.body);
+const url = await s3.getSignedUrl('putObject', {
+  Bucket: 'voice-messages',
+  Key: `${uuid()}.m4a`,
+  Expires: 900, // 15 minutes
+  ContentType: contentType,
+  ContentLength: 10 * 1024 * 1024 // Max 10MB
+});
+```
+
+**S3 bucket policy enforces:**
+- Max file size: 10MB
+- Only audio MIME types
+- Presigned URL required (no public uploads)
+
+---
+
+### Access Control (MVP)
+
+#### ✅ JWT Token Validation
+
+**Already documented in Authentication & Authorization section:**
+
+```typescript
+// JWT middleware on all protected routes
+app.use('/groups', authenticateJWT);
+app.use('/messages', authenticateJWT);
+app.use('/notifications', authenticateJWT);
+
+async function authenticateJWT(req, res, next) {
+  const token = req.headers.authorization?.split(' ')[1];
+  if (!token) return res.status(401).json({ error: "No token provided" });
+
+  try {
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    req.user = { userID: decoded.userID, phoneNumber: decoded.phoneNumber };
+    next();
+  } catch (error) {
+    return res.status(401).json({ error: "Invalid token" });
+  }
+}
+```
+
+---
+
+#### ✅ Group Membership Verification
+
+**Check membership before any group operation:**
+
+```typescript
+async function checkGroupMembership(userID, groupID) {
+  const group = await Group.findOne({ groupID });
+  if (!group) {
+    throw { statusCode: 404, code: 'GROUP_NOT_FOUND', message: 'Group not found' };
+  }
+
+  const isMember = group.members.some(m => m.userID === userID);
+  if (!isMember) {
+    throw { statusCode: 403, code: 'NOT_GROUP_MEMBER', message: 'Not a member of this group' };
+  }
+
+  return group;
+}
+```
+
+**Used in all group endpoints:**
+- GET /groups/:id
+- GET /groups/:id/messages
+- POST /messages
+- PUT /groups/:id/members
+
+---
+
+#### ✅ CORS Configuration
+
+**Configure for iOS app:**
+
+```typescript
+import cors from 'cors';
+
+app.use(cors({
+  origin: [
+    'http://localhost:3000', // Local development
+    'capacitor://localhost', // iOS app (if using Capacitor)
+    'ionic://localhost'      // iOS app (if using Ionic)
+  ],
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'DELETE'],
+  allowedHeaders: ['Content-Type', 'Authorization']
+}));
+```
+
+**For native iOS app (not web-based):**
+- CORS not strictly needed (iOS doesn't enforce CORS)
+- But good practice to configure anyway
+- Update origins when you get production domain
+
+---
+
+#### ✅ IAM Roles (Principle of Least Privilege)
+
+**ECS Task Role permissions:**
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": [
+        "s3:PutObject",
+        "s3:GetObject"
+      ],
+      "Resource": "arn:aws:s3:::voice-messages-prod/*"
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "sns:Publish"
+      ],
+      "Resource": "arn:aws:sns:us-east-1:123456:*"
+    }
+  ]
+}
+```
+
+**What this role CANNOT do:**
+- ❌ Delete S3 objects (not needed)
+- ❌ List all S3 buckets (too broad)
+- ❌ Access other AWS services
+- ❌ Modify IAM roles
+
+**ECS Execution Role permissions:**
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": [
+        "ecr:GetAuthorizationToken",
+        "ecr:BatchCheckLayerAvailability",
+        "ecr:GetDownloadUrlForLayer",
+        "ecr:BatchGetImage",
+        "logs:CreateLogStream",
+        "logs:PutLogEvents"
+      ],
+      "Resource": "*"
+    }
+  ]
+}
+```
+
+---
+
+### Security Checklist (MVP)
+
+**✅ Completed:**
+- [x] HTTPS only via ALB
+- [x] S3 encryption at rest
+- [x] JWT token validation on protected routes
+- [x] Zod input validation on all endpoints
+- [x] Group membership verification
+- [x] S3 presigned URLs (15 min expiration)
+- [x] File upload validation (size, type, duration)
+- [x] CORS configuration
+- [x] IAM least privilege roles
+- [x] PII not logged
+- [x] Firebase handles auth rate limiting
+
+**⏸️ Skipped for MVP (Post-MVP):**
+- [ ] Rate limiting (AWS API Gateway later)
+- [ ] Web Application Firewall (WAF)
+- [ ] DDoS protection (AWS Shield)
+- [ ] Audit logging (CloudTrail)
+- [ ] Secrets rotation (AWS Secrets Manager)
+- [ ] Penetration testing
+
+**Why MVP security is sufficient:**
+- Small user base (<100 users)
+- Phone verification via Firebase (prevents fake accounts)
+- JWT prevents unauthorized API access
+- S3 presigned URLs prevent unauthorized uploads
+- All critical security measures in place
+
+**When to add more security:**
+- After MVP launch with real users
+- If you get security-conscious users
+- Before public launch
+- If you add payment processing
 
 ---
 
