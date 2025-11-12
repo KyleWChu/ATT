@@ -1967,13 +1967,206 @@ module.exports = {
 
 ## Deployment Considerations
 
-### Docker Container
+### Docker Container Configuration
 
-**Questions:**
-- Multi-stage build for optimization?
-- Base image (node:alpine vs node:slim)?
-- Health check endpoint needed?
-- How to handle graceful shutdown?
+#### ✅ Decision Summary
+- **Build:** Single-stage (simple, can optimize later)
+- **Base image:** `node:20-slim` (200MB, good compatibility)
+- **Health check:** Yes, simple GET /health endpoint
+- **Graceful shutdown:** Yes, handle SIGTERM signal
+
+---
+
+#### Dockerfile (Single-Stage)
+
+```dockerfile
+# Use slim base image (200MB, compatible)
+FROM node:20-slim
+
+# Set working directory
+WORKDIR /app
+
+# Copy package files
+COPY package*.json ./
+
+# Install dependencies (production + dev for building)
+RUN npm install
+
+# Copy source code
+COPY . .
+
+# Build TypeScript
+RUN npm run build
+
+# Remove dev dependencies (save space)
+RUN npm prune --production
+
+# Expose port
+EXPOSE 3000
+
+# Health check (ECS will ping this)
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD node -e "require('http').get('http://localhost:3000/health', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)})"
+
+# Start application
+CMD ["node", "dist/index.js"]
+```
+
+**Why single-stage for MVP:**
+- Simpler to understand and debug
+- 100MB savings not critical for side project
+- Can switch to multi-stage later in 10 minutes
+
+**Why node:20-slim:**
+- Good balance: 200MB (vs 900MB full, 120MB alpine)
+- Compatible with all npm packages (Mongoose, Firebase, AWS SDK)
+- Has bash for debugging
+
+---
+
+#### Health Check Endpoint
+
+**Add to src/index.ts:**
+
+```typescript
+import express from 'express';
+import mongoose from 'mongoose';
+
+const app = express();
+
+// Health check endpoint (ECS pings this every 30s)
+app.get('/health', async (req, res) => {
+  try {
+    // Check database connection
+    await mongoose.connection.db.admin().ping();
+
+    res.json({
+      status: 'ok',
+      database: 'connected',
+      timestamp: new Date().toISOString()
+    });
+  } catch (error) {
+    res.status(503).json({
+      status: 'error',
+      database: 'disconnected',
+      timestamp: new Date().toISOString()
+    });
+  }
+});
+
+// ... rest of your routes
+```
+
+**ECS Health Check Configuration:**
+- Health check path: `/health`
+- Interval: 30 seconds
+- Timeout: 5 seconds
+- Healthy threshold: 2 consecutive successes
+- Unhealthy threshold: 3 consecutive failures
+
+**What ECS does:**
+- Pings `/health` every 30 seconds
+- If 3 failures in a row → Restart container
+- If database disconnects → App reports unhealthy → Auto-restart
+
+---
+
+#### Graceful Shutdown
+
+**Add to src/index.ts:**
+
+```typescript
+import express from 'express';
+import mongoose from 'mongoose';
+import http from 'http';
+
+const app = express();
+const server = http.createServer(app);
+
+// Start server
+const PORT = process.env.PORT || 3000;
+server.listen(PORT, () => {
+  console.log(`Server listening on port ${PORT}`);
+});
+
+// Graceful shutdown handler
+process.on('SIGTERM', () => {
+  console.log('SIGTERM received, shutting down gracefully...');
+
+  // Stop accepting new connections
+  server.close(() => {
+    console.log('HTTP server closed');
+
+    // Close database connection
+    mongoose.connection.close(false, () => {
+      console.log('MongoDB connection closed');
+      process.exit(0);
+    });
+  });
+
+  // Force exit after 30 seconds (ECS kills after 30s anyway)
+  setTimeout(() => {
+    console.error('Forced shutdown after timeout');
+    process.exit(1);
+  }, 30000);
+});
+
+// Handle unexpected errors
+process.on('uncaughtException', (error) => {
+  console.error('Uncaught exception:', error);
+  process.exit(1);
+});
+
+process.on('unhandledRejection', (reason, promise) => {
+  console.error('Unhandled rejection at:', promise, 'reason:', reason);
+  process.exit(1);
+});
+```
+
+**What this does:**
+1. **SIGTERM signal** → ECS sends this when stopping container
+2. **Stop new requests** → `server.close()` stops accepting connections
+3. **Finish in-flight requests** → Waits for current requests to complete
+4. **Close MongoDB** → Prevents connection leak warnings
+5. **Safety timeout** → Force exit after 30s if something hangs
+
+**Why this matters:**
+- Prevents "connection reset" errors during deploys
+- Prevents database connection leaks
+- Professional production behavior
+
+---
+
+#### Docker Build Commands
+
+**Local development:**
+```bash
+# Build image
+docker build -t voice-messages-backend .
+
+# Run locally
+docker run -p 3000:3000 --env-file .env voice-messages-backend
+
+# Test health check
+curl http://localhost:3000/health
+```
+
+**Production (AWS ECR):**
+```bash
+# Login to ECR
+aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin <account-id>.dkr.ecr.us-east-1.amazonaws.com
+
+# Build for production
+docker build -t voice-messages-backend:latest .
+
+# Tag for ECR
+docker tag voice-messages-backend:latest <account-id>.dkr.ecr.us-east-1.amazonaws.com/voice-messages-backend:latest
+
+# Push to ECR
+docker push <account-id>.dkr.ecr.us-east-1.amazonaws.com/voice-messages-backend:latest
+```
+
+---
 
 ### ECS Configuration
 
