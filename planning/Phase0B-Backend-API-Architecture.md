@@ -2170,11 +2170,282 @@ docker push <account-id>.dkr.ecr.us-east-1.amazonaws.com/voice-messages-backend:
 
 ### ECS Configuration
 
-**Questions:**
-- CPU/Memory allocation?
-- Number of tasks (auto-scaling)?
-- Load balancer needed?
-- Service discovery?
+#### ✅ Decision Summary
+- **CPU/Memory:** 0.25 vCPU / 512 MB (smallest Fargate size)
+- **Tasks:** 1 task, no auto-scaling
+- **Load Balancer:** Application Load Balancer (ALB)
+- **Service Discovery:** No (only one service)
+
+**Total cost: ~$23/month**
+- ECS Fargate task: $7/month
+- Application Load Balancer: $16/month
+
+---
+
+#### Task Configuration
+
+**Resources:**
+```yaml
+CPU: 256 (0.25 vCPU)
+Memory: 512 MB
+```
+
+**Why this is enough for MVP:**
+- Node.js is memory-efficient (~100-200MB at rest)
+- Your app is I/O-bound (waiting on MongoDB, S3, Firebase), not CPU-bound
+- Handles <100 concurrent users comfortably
+- Can scale up to 0.5 vCPU / 1 GB later if needed
+
+**When to scale up:**
+- Memory usage consistently >400MB (80% utilization)
+- Response times >1 second
+- CloudWatch shows CPU >70%
+
+---
+
+#### Task Count & Auto-Scaling
+
+**MVP Configuration:**
+- **Desired count:** 1 task
+- **Minimum:** 1 task
+- **Maximum:** 1 task
+- **Auto-scaling:** Disabled
+
+**Why single task for MVP:**
+- Side project, not mission-critical
+- Save money ($7/mo vs $14+/mo for 2 tasks)
+- If container crashes, ECS restarts in ~30 seconds
+- Acceptable downtime for MVP phase
+
+**Post-MVP scaling options:**
+```yaml
+# When you need high availability
+Desired: 2
+Min: 2
+Max: 4
+
+# Auto-scaling policy (CPU-based)
+Scale up when: CPU > 70% for 2 minutes
+Scale down when: CPU < 30% for 5 minutes
+```
+
+---
+
+#### Application Load Balancer (ALB)
+
+**Configuration:**
+
+**Listeners:**
+- HTTP (port 80) → Redirect to HTTPS
+- HTTPS (port 443) → Forward to ECS tasks
+
+**Target Group:**
+```yaml
+Protocol: HTTP
+Port: 3000
+Health check path: /health
+Health check interval: 30 seconds
+Healthy threshold: 2
+Unhealthy threshold: 3
+Timeout: 5 seconds
+```
+
+**SSL Certificate:**
+- Use AWS Certificate Manager (ACM) - FREE
+- Request certificate for your domain (e.g., api.yourapp.com)
+- ACM auto-renews certificates
+
+**Why ALB is essential:**
+- ✅ **HTTPS required:** iOS apps require secure API endpoints
+- ✅ **Health checks:** Auto-restarts unhealthy containers
+- ✅ **Future-proof:** Enables multiple tasks and path-based routing later
+- ✅ **Free SSL:** AWS Certificate Manager provides free SSL certificates
+
+**Cost:** ~$16/month (includes ~1 million requests)
+
+---
+
+#### Service Discovery
+
+**Decision: Not needed for MVP**
+
+**Why:**
+- Only one service (monolithic backend)
+- iOS app connects via public ALB URL
+- No internal service-to-service communication
+
+**When you'd need it:**
+- Microservices architecture (post-MVP)
+- Multiple services that need to communicate
+- Separate transcription worker service
+
+---
+
+#### Networking Setup
+
+**VPC Configuration:**
+```yaml
+VPC: Default VPC (or create new)
+Subnets: 2+ public subnets (different availability zones)
+Security Groups:
+  - ALB security group:
+      Inbound: 443 (HTTPS) from 0.0.0.0/0
+      Outbound: 3000 to ECS tasks
+  - ECS security group:
+      Inbound: 3000 from ALB only
+      Outbound: All (for MongoDB, S3, Firebase)
+```
+
+**Why 2+ subnets:**
+- ALB requires subnets in 2+ availability zones
+- Provides redundancy if one AZ goes down
+
+---
+
+#### ECS Task Definition (JSON)
+
+```json
+{
+  "family": "voice-messages-backend",
+  "networkMode": "awsvpc",
+  "requiresCompatibilities": ["FARGATE"],
+  "cpu": "256",
+  "memory": "512",
+  "containerDefinitions": [
+    {
+      "name": "backend",
+      "image": "<account-id>.dkr.ecr.us-east-1.amazonaws.com/voice-messages-backend:latest",
+      "portMappings": [
+        {
+          "containerPort": 3000,
+          "protocol": "tcp"
+        }
+      ],
+      "environment": [
+        { "name": "PORT", "value": "3000" },
+        { "name": "NODE_ENV", "value": "production" }
+      ],
+      "secrets": [
+        {
+          "name": "MONGODB_URI",
+          "valueFrom": "arn:aws:ssm:us-east-1:123456:parameter/prod/mongodb-uri"
+        }
+      ],
+      "logConfiguration": {
+        "logDriver": "awslogs",
+        "options": {
+          "awslogs-group": "/ecs/voice-messages-backend",
+          "awslogs-region": "us-east-1",
+          "awslogs-stream-prefix": "ecs"
+        }
+      },
+      "healthCheck": {
+        "command": ["CMD-SHELL", "curl -f http://localhost:3000/health || exit 1"],
+        "interval": 30,
+        "timeout": 5,
+        "retries": 3,
+        "startPeriod": 60
+      }
+    }
+  ]
+}
+```
+
+---
+
+#### Deployment Process
+
+**Initial Setup (One-time):**
+1. Create ECR repository
+2. Create ECS cluster
+3. Create ALB + target group
+4. Request SSL certificate in ACM
+5. Create task definition
+6. Create ECS service
+
+**Continuous Deployment:**
+```bash
+# 1. Build new Docker image
+docker build -t voice-messages-backend:latest .
+
+# 2. Tag for ECR
+docker tag voice-messages-backend:latest <account-id>.dkr.ecr.us-east-1.amazonaws.com/voice-messages-backend:latest
+
+# 3. Push to ECR
+docker push <account-id>.dkr.ecr.us-east-1.amazonaws.com/voice-messages-backend:latest
+
+# 4. Update ECS service (triggers rolling deployment)
+aws ecs update-service \
+  --cluster voice-messages-cluster \
+  --service voice-messages-service \
+  --force-new-deployment
+```
+
+**What happens during deployment:**
+1. ECS starts new task with new image
+2. New task passes health checks
+3. ALB starts sending traffic to new task
+4. Old task drains connections (30 second timeout)
+5. Old task shuts down gracefully (SIGTERM)
+6. Zero-downtime deployment!
+
+---
+
+#### Monitoring Setup
+
+**CloudWatch Logs:**
+- Log group: `/ecs/voice-messages-backend`
+- Retention: 7 days (MVP), 30 days (production)
+- Auto-captured from `console.log()` statements
+
+**CloudWatch Metrics (automatic):**
+- CPU utilization
+- Memory utilization
+- Network in/out
+- Task count
+
+**CloudWatch Alarms (recommended):**
+```yaml
+# High memory usage
+MemoryUtilization > 80% for 5 minutes → SNS notification
+
+# Task stopped unexpectedly
+TaskCount < 1 for 1 minute → SNS notification
+
+# High error rate (requires custom metric)
+5xx errors > 10 per minute → SNS notification
+```
+
+---
+
+#### Cost Breakdown
+
+**Monthly costs (MVP):**
+```
+ECS Fargate:
+- 0.25 vCPU: $0.04048/hour × 730 hours = $29.55/month
+- 512 MB: $0.004445/GB-hour × 0.5 GB × 730 hours = $1.62/month
+- Total Fargate: ~$7/month
+
+Application Load Balancer:
+- Fixed: $0.0225/hour × 730 hours = $16.43/month
+- LCU charges: ~$0.50-2/month (low traffic)
+- Total ALB: ~$16-18/month
+
+Data Transfer:
+- First 100 GB free
+- Minimal for MVP: ~$0-1/month
+
+Total: ~$23-26/month
+```
+
+**Post-MVP with 2 tasks:** ~$30/month (double ECS cost)
+
+**Comparison to alternatives:**
+- Heroku (1 dyno): $7/month (no HTTPS, shared infra)
+- Render: $7/month (no load balancer, 512MB)
+- Railway: $5/month (resource-limited)
+- **ECS Fargate: $23/month but production-ready with HTTPS, health checks, auto-restart**
 
 ---
 
