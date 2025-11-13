@@ -1,8 +1,8 @@
-# Phase 0B: iOS Architecture Planning
+# Phase 0B: Mobile App Architecture Planning
 
-**Status:** 🚧 IN PROGRESS
+**Status:** ✅ UPDATED FOR REACT NATIVE
 
-**Goal:** Build the absolute bare bones MVP iOS app - register, create groups, record/send messages, Play All chronologically. Nothing more.
+**Goal:** Build the absolute bare bones MVP mobile app - register, create groups, record/send messages, Play All chronologically. Nothing more.
 
 **See:** [MVP-Bare-Bones-Definition.md](./MVP-Bare-Bones-Definition.md) for what we're actually building.
 
@@ -10,24 +10,27 @@
 
 ## Overview
 
-Native iOS voice messaging app - **MVP focus: users can send voice messages to groups and play them all chronologically.**
+React Native voice messaging app - **MVP focus: users can send voice messages to groups and play them all chronologically.**
 
-**MVP Tech Stack (Simplified):**
-- Swift 5.9+
-- SwiftUI (simple architecture, no MVVM/TCA complexity)
-- AVFoundation for audio
-- URLSession for networking
+**MVP Tech Stack (React Native):**
+- React Native (bare/ejected workflow)
+- TypeScript
+- React Navigation for routing
+- Zustand for state management
+- react-native-track-player for playback (with background support!)
+- react-native-audio-recorder-player for recording
+- Axios for API calls
 - **Firebase Authentication SDK** for phone verification
-- UserNotifications for push
-- UserDefaults for minimal local storage
+- expo-secure-store for secure token storage
+- Expo push notifications
 
 **Post-MVP (Not Now):**
-- ~~Core Data~~ - Too complex for MVP
-- ~~SwiftData~~ - Not needed yet
-- ~~Fancy architecture patterns~~ - Simple SwiftUI only
-- ~~Background playback~~ - Foreground only
+- ~~Local database (SQLite/Realm)~~ - Too complex for MVP
+- ~~Redux~~ - Zustand is simpler
+- ~~Fancy state patterns~~ - Simple Zustand stores only
 - ~~Local audio caching~~ - Stream on-demand
 - ~~Dark mode~~ - Light mode only
+- ~~Waveform visualization~~ - Post-MVP
 
 ---
 
@@ -36,47 +39,56 @@ Native iOS voice messaging app - **MVP focus: users can send voice messages to g
 ### 1. Architecture Pattern
 
 **Options:**
-- [ ] **MVVM** (Model-View-ViewModel) - Standard with SwiftUI
-- [ ] **TCA** (The Composable Architecture) - More complex, testable
-- [x] **Simple SwiftUI** (Views + Services) - Fastest for MVP
+- [ ] **Redux Toolkit** - Powerful but more boilerplate
+- [ ] **MobX** - Reactive state management
+- [x] **Zustand + React Components** - Simple, minimal boilerplate
 
 **Questions:**
 - How important is testability vs speed?
-  - **Answer:** Speed is priority. 8-10 UI tests for critical paths only.
+  - **Answer:** Speed is priority. 8-10 integration tests for critical paths only.
 - Team experience with patterns?
-  - **Answer:** Solo developer, learning AVFoundation already.
+  - **Answer:** Solo developer, knows React well, new to mobile.
 - Complexity trade-offs?
-  - **Answer:** Can refactor to MVVM post-MVP if needed.
+  - **Answer:** Can refactor post-MVP if needed.
 
-**Decision:** ✅ **Simple SwiftUI (Views + Services)**
+**Decision:** ✅ **Zustand for state + Simple React Components**
 
 **Reasoning:**
 - Matches MVP philosophy ("No fancy architecture patterns")
 - Fastest path to 2-3 week launch
+- Developer already knows React - leverage that knowledge
 - Backend chose monolithic Express (same simplicity philosophy)
 - Solo side project - realistic scope
 - Can refactor post-MVP if app scales
 
 **Structure:**
 ```
-Views/
-├── Auth/
-│   ├── LoginView.swift              # View + logic together
-│   └── PhoneVerificationView.swift
-├── Groups/
-│   ├── GroupListView.swift
-│   ├── CreateGroupView.swift
-│   └── GroupChatView.swift
-├── Messages/
-│   ├── RecordingView.swift
-│   └── PlayAllView.swift
-
-Services/
-├── APIClient.swift                   # All API calls
-├── FirebaseAuthService.swift        # Wraps Firebase SDK
-├── AudioRecorder.swift              # Recording logic
-├── AudioPlayer.swift                # Playback logic
-└── KeychainManager.swift            # Token storage
+src/
+├── screens/
+│   ├── auth/
+│   │   ├── LoginScreen.tsx              # Component with hooks
+│   │   └── PhoneVerificationScreen.tsx
+│   ├── groups/
+│   │   ├── GroupListScreen.tsx
+│   │   ├── CreateGroupScreen.tsx
+│   │   └── GroupChatScreen.tsx
+│   └── messages/
+│       ├── RecordingScreen.tsx
+│       └── PlayAllScreen.tsx
+├── stores/
+│   ├── authStore.ts                     # Zustand store
+│   ├── groupStore.ts
+│   └── audioStore.ts
+├── services/
+│   ├── api.ts                           # Axios API client
+│   ├── auth.ts                          # Firebase auth wrapper
+│   ├── audioRecorder.ts                 # Recording service
+│   └── audioPlayer.ts                   # Track player wrapper
+├── components/
+│   ├── MessageRow.tsx
+│   └── GroupCard.tsx
+└── navigation/
+    └── AppNavigator.tsx                 # React Navigation
 ```
 
 ---
@@ -84,20 +96,20 @@ Services/
 ### 2. Data Persistence
 
 **Options:**
-- [ ] **Core Data** - Full ORM, complex
-- [ ] **SwiftData** - New iOS 17+, simpler
-- [ ] **Realm** - Third-party, good for sync
-- [x] **Keychain + UserDefaults** - Minimal persistence for MVP
+- [ ] **AsyncStorage** - Simple key-value, not encrypted
+- [ ] **SQLite / Realm** - Full database, complex
+- [ ] **MMKV** - Fast key-value storage
+- [x] **expo-secure-store + AsyncStorage** - Minimal persistence for MVP
 
 **Questions:**
 - How much data to store locally?
   - **Answer:** Minimal - auth tokens only. Backend is source of truth.
 - Offline support required for MVP?
   - **Answer:** NO - MVP explicitly requires network connection.
-- iOS version target (17+ or earlier)?
-  - **Answer:** iOS 17+ only (already decided).
+- Need encrypted storage?
+  - **Answer:** YES - for JWT tokens (expo-secure-store uses iOS Keychain)
 
-**Decision:** ✅ **Keychain + UserDefaults Only (NO local database, NO caching)**
+**Decision:** ✅ **expo-secure-store + AsyncStorage Only (NO local database, NO caching)**
 
 **Reasoning:**
 - Matches backend decision: No Redis cache, MongoDB is source of truth
@@ -109,11 +121,11 @@ Services/
 
 **What to Store:**
 
-**Keychain (secure):**
+**expo-secure-store (encrypted - uses iOS Keychain):**
 - ✅ JWT token (30-day expiration from backend)
 - ✅ User ID
 
-**UserDefaults (minimal app state):**
+**AsyncStorage (minimal app state):**
 - ✅ Last opened group ID (optional UX improvement, NOT a cache)
 - ✅ Firebase verification ID (temporary, during auth flow)
 
@@ -129,19 +141,41 @@ Services/
 - ❌ Any persistent local database
 
 **Data Flow:**
-```swift
-// Every view fetches fresh data from backend
-GroupListView.onAppear {
-    groups = try await APIClient.fetchGroups()  // No cache
+```typescript
+// Every screen fetches fresh data from backend
+function GroupListScreen() {
+  const [groups, setGroups] = useState<Group[]>([]);
+
+  useEffect(() => {
+    async function loadGroups() {
+      const groups = await api.fetchGroups();  // No cache
+      setGroups(groups);
+    }
+    loadGroups();
+  }, []);
 }
 
-GroupChatView.onAppear {
-    messages = try await APIClient.fetchMessages(groupID)  // No cache
+function GroupChatScreen({ groupId }) {
+  const [messages, setMessages] = useState<VoiceMessage[]>([]);
+
+  useEffect(() => {
+    async function loadMessages() {
+      const messages = await api.fetchMessages(groupId);  // No cache
+      setMessages(messages);
+    }
+    loadMessages();
+  }, [groupId]);
 }
 
-PlayAllView.onAppear {
-    unheard = try await APIClient.fetchUnheardMessages(groupID)  // No cache
-    // Stream audio from S3 URLs directly, no download
+// Play All streams from S3 URLs directly, no download
+function PlayAllScreen({ groupId }) {
+  useEffect(() => {
+    async function startPlayAll() {
+      const unheard = await api.fetchUnheardMessages(groupId);  // No cache
+      await audioPlayer.playAll(unheard);  // Stream from S3
+    }
+    startPlayAll();
+  }, [groupId]);
 }
 ```
 
@@ -150,17 +184,19 @@ PlayAllView.onAppear {
 ### 3. Network Layer
 
 **Options:**
-- [ ] **URLSession** directly (built-in, simple)
-- [ ] **Alamofire** (popular library, more features)
-- [x] **async/await** with URLSession (modern Swift)
+- [ ] **fetch API** (built-in JavaScript)
+- [ ] **Axios** (popular, better error handling)
+- [x] **Axios with TypeScript**
 
-**Decision:** ✅ **URLSession with async/await**
+**Decision:** ✅ **Axios with TypeScript**
 
 **Reasoning:**
-- Native (no third-party dependencies)
-- Modern Swift concurrency
-- Clean, simple code for MVP
+- Better error handling than fetch
+- Request/response interceptors (for JWT auth)
+- TypeScript types work well
+- Standard in React ecosystem
 - Sufficient for all API needs
+- Can share types with backend (both TypeScript)
 
 ---
 
@@ -185,23 +221,32 @@ PlayAllView.onAppear {
 - Network required anyway (no offline mode)
 - Simplifies implementation significantly
 - Can add caching post-MVP if needed
+- react-native-track-player handles buffering automatically
 
 **Implementation:**
-```swift
-// Play All: Stream messages sequentially
-class PlayAllViewModel: ObservableObject {
-    func startPlayAll(messages: [VoiceMessage]) async {
-        for message in messages {
-            // Stream directly from S3 URL (no download)
-            let playerItem = AVPlayerItem(url: message.audioURL)
-            queuePlayer.insert(playerItem, after: nil)
-        }
-        queuePlayer.play()
-    }
+```typescript
+// Play All: Stream messages sequentially with track-player
+import TrackPlayer from 'react-native-track-player';
+
+async function playAll(messages: VoiceMessage[]) {
+  // Convert messages to tracks (track-player handles streaming!)
+  const tracks = messages.map(msg => ({
+    id: msg.id,
+    url: msg.audioURL,  // S3 URL - track-player streams directly
+    title: `Message from ${msg.senderPhone}`,
+    duration: msg.duration,
+  }));
+
+  // Add all tracks to queue
+  await TrackPlayer.reset();
+  await TrackPlayer.add(tracks);
+
+  // Start playback - auto-advances, auto-buffers
+  await TrackPlayer.play();
 }
 ```
 
-**No AudioCache service needed for MVP.**
+**No AudioCache service needed for MVP.** Track-player handles buffering and streaming automatically.
 
 ---
 
@@ -210,48 +255,63 @@ class PlayAllViewModel: ObservableObject {
 ### Project Organization
 
 ```
-VoiceApp/
-├── VoiceApp.swift              # App entry point
-├── Models/
-│   ├── User.swift
-│   ├── Group.swift
-│   ├── VoiceMessage.swift
-│   └── APIModels.swift         # Request/response types
-├── Views/
-│   ├── Auth/
-│   │   ├── LoginView.swift
-│   │   └── PhoneVerificationView.swift
-│   ├── Groups/
-│   │   ├── GroupListView.swift
-│   │   ├── CreateGroupView.swift
-│   │   └── GroupChatView.swift
-│   ├── Messages/
-│   │   ├── MessageRowView.swift
-│   │   ├── RecordingView.swift
-│   │   └── PlayAllView.swift
-│   └── Shared/
-│       └── Components/
-├── Services/
-│   ├── APIClient.swift
-│   ├── FirebaseAuthService.swift  # Wraps Firebase SDK
-│   ├── AudioRecorder.swift
-│   ├── AudioPlayer.swift          # For Play All streaming
-│   ├── NotificationManager.swift
-│   └── KeychainManager.swift
-├── Utils/
-│   ├── Extensions/
-│   ├── Constants.swift
-│   └── Logger.swift
-└── Resources/
-    ├── Assets.xcassets
-    └── Info.plist
+mobile/                          # React Native app (ejected from Expo)
+├── App.tsx                      # App entry point
+├── app.json                     # Expo config
+├── package.json
+├── tsconfig.json
+├── ios/                         # Native iOS code (auto-generated)
+│   └── VoiceApp.xcworkspace
+├── android/                     # Native Android code (auto-generated)
+├── src/
+│   ├── types/
+│   │   ├── User.ts
+│   │   ├── Group.ts
+│   │   ├── VoiceMessage.ts
+│   │   └── api.ts              # API request/response types
+│   ├── screens/
+│   │   ├── auth/
+│   │   │   ├── LoginScreen.tsx
+│   │   │   └── PhoneVerificationScreen.tsx
+│   │   ├── groups/
+│   │   │   ├── GroupListScreen.tsx
+│   │   │   ├── CreateGroupScreen.tsx
+│   │   │   └── GroupChatScreen.tsx
+│   │   └── messages/
+│   │       ├── RecordingScreen.tsx
+│   │       └── PlayAllScreen.tsx
+│   ├── components/
+│   │   ├── MessageRow.tsx
+│   │   ├── GroupCard.tsx
+│   │   └── Button.tsx
+│   ├── stores/                  # Zustand state management
+│   │   ├── authStore.ts
+│   │   ├── groupStore.ts
+│   │   └── audioStore.ts
+│   ├── services/
+│   │   ├── api.ts               # Axios API client
+│   │   ├── auth.ts              # Firebase auth wrapper
+│   │   ├── audioRecorder.ts     # react-native-audio-recorder-player
+│   │   ├── audioPlayer.ts       # react-native-track-player wrapper
+│   │   ├── storage.ts           # expo-secure-store + AsyncStorage
+│   │   └── notifications.ts     # Push notifications
+│   ├── navigation/
+│   │   └── AppNavigator.tsx     # React Navigation setup
+│   ├── utils/
+│   │   ├── constants.ts
+│   │   └── helpers.ts
+│   └── assets/
+│       └── images/
+└── playback-service.ts          # Background audio service for track-player
 ```
 
 **Notes:**
-- No ViewModels folder (Simple SwiftUI - logic in views)
-- No AudioCache.swift (streaming only, no caching)
-- Single target for MVP (no modularization yet)
-- Dependencies via Swift Package Manager (Firebase SDK)
+- Bare React Native (ejected from Expo for track-player)
+- TypeScript throughout
+- Zustand stores (no Redux complexity)
+- No local database (streaming only, no caching)
+- Dependencies via npm (can use any React Native library)
+- Still can use many Expo libraries (expo-secure-store, etc.)
 
 ---
 
@@ -259,14 +319,13 @@ VoiceApp/
 
 ### User Model
 
-```swift
-struct User: Codable, Identifiable {
-    let id: String  // userID from backend
-    let phoneNumber: String
-    let createdAt: Date
-
-    // Local only (not from backend)
-    var deviceToken: String?
+```typescript
+// src/types/User.ts
+export interface User {
+  id: string;                    // userID from backend
+  phoneNumber: string;
+  createdAt: string;             // ISO date string
+  deviceToken?: string;          // Local only (not from backend)
 }
 ```
 
@@ -279,23 +338,24 @@ struct User: Codable, Identifiable {
 
 ### Group Model
 
-```swift
-struct Group: Codable, Identifiable {
-    let id: String  // groupID
-    var name: String
-    var members: [GroupMember]
-    let createdAt: Date
+```typescript
+// src/types/Group.ts
+export interface Group {
+  id: string;                    // groupID
+  name: string;
+  members: GroupMember[];
+  createdAt: string;             // ISO date string
 }
 
-struct GroupMember: Codable, Identifiable {
-    let id: String  // userID
-    let phoneNumber: String
-    let joinedAt: Date
+export interface GroupMember {
+  id: string;                    // userID
+  phoneNumber: string;
+  joinedAt: string;              // ISO date string
 }
 ```
 
 **Decision:** ✅ **No admin role - all members equal**
-- Backend has no admin role (decision #148)
+- Backend has no admin role
 - All members can add/remove others
 - No displayName field (not in backend schema)
 - Fetch members on-demand (no local cache)
@@ -304,33 +364,33 @@ struct GroupMember: Codable, Identifiable {
 
 ### VoiceMessage Model
 
-```swift
-struct VoiceMessage: Codable, Identifiable {
-    let id: String  // messageID
-    let groupID: String
-    let senderID: String
-    let audioURL: URL  // S3 URL for streaming
-    let duration: TimeInterval
-    let timestamp: Date
-    let expiresAt: Date
-    var transcript: String?  // Nullable for MVP
-    var playedBy: [String]  // Array of userIDs
-    let createdAt: Date
+```typescript
+// src/types/VoiceMessage.ts
+export interface VoiceMessage {
+  id: string;                    // messageID
+  groupID: string;
+  senderID: string;
+  audioURL: string;              // S3 URL for streaming
+  duration: number;              // seconds
+  timestamp: string;             // ISO date string
+  expiresAt: string;             // ISO date string
+  transcript: string | null;     // Nullable for MVP
+  playedBy: string[];            // Array of userIDs
+  createdAt: string;             // ISO date string
+}
 
-    // Computed property
-    var isPlayedByMe: Bool {
-        // Check if current user ID is in playedBy array
-        guard let currentUserID = KeychainManager.shared.getUserID() else { return false }
-        return playedBy.contains(currentUserID)
-    }
+// Helper function (can be in utils)
+export function isPlayedByMe(message: VoiceMessage, currentUserID: string): boolean {
+  return message.playedBy.includes(currentUserID);
 }
 ```
 
 **Decision:** ✅ **No caching fields - stream only**
 - Removed: localAudioURL, isDownloading, downloadProgress
 - Backend tracks playedBy[] array
-- Transcript is nullable String (post-MVP feature)
+- Transcript is nullable (post-MVP feature)
 - Stream audio directly from S3 URLs
+- Dates as ISO strings (standard for JSON APIs)
 
 ---
 
@@ -377,36 +437,50 @@ struct VoiceMessage: Codable, Identifiable {
 - Error messages
 
 **Implementation:**
-```swift
-import FirebaseAuth
+```typescript
+import auth from '@react-native-firebase/auth';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as SecureStore from 'expo-secure-store';
+import { api } from '../services/api';
 
 // Send verification code
-PhoneAuthProvider.provider().verifyPhoneNumber(phoneNumber, uiDelegate: nil) { verificationID, error in
-  if let error = error {
+async function sendVerificationCode(phoneNumber: string) {
+  try {
+    const confirmation = await auth().signInWithPhoneNumber(phoneNumber);
+
+    // Save confirmation for next step
+    await AsyncStorage.setItem('authConfirmation', JSON.stringify(confirmation));
+  } catch (error) {
     // Handle error
-    return
+    console.error('Error sending code:', error);
   }
-  // Save verificationID for next step
-  UserDefaults.standard.set(verificationID, forKey: "authVerificationID")
 }
 
 // Verify code entered by user
-let verificationID = UserDefaults.standard.string(forKey: "authVerificationID")
-let credential = PhoneAuthProvider.provider().credential(
-  withVerificationID: verificationID!,
-  verificationCode: code
-)
+async function verifyCode(code: string) {
+  try {
+    const confirmationJson = await AsyncStorage.getItem('authConfirmation');
+    const confirmation = JSON.parse(confirmationJson);
 
-Auth.auth().signIn(with: credential) { authResult, error in
-  if let error = error {
+    // Verify code with Firebase
+    const userCredential = await confirmation.confirm(code);
+
+    // Get Firebase ID token
+    const idToken = await userCredential.user.getIdToken();
+
+    // Exchange Firebase token for our backend JWT
+    const response = await api.post('/auth', { idToken });
+    const { token, user } = response.data;
+
+    // Store JWT securely
+    await SecureStore.setItemAsync('jwt_token', token);
+    await SecureStore.setItemAsync('user_id', user.id);
+
+    // Update auth store
+    useAuthStore.getState().login(user, token);
+  } catch (error) {
     // Handle error
-    return
-  }
-
-  // Get Firebase ID token
-  authResult?.user.getIDToken { idToken, error in
-    // Send idToken to our backend
-    // Backend will verify and issue our JWT
+    console.error('Error verifying code:', error);
   }
 }
 ```
@@ -617,42 +691,95 @@ Future flow:
 - Waveform visualization?
   - **Answer:** ⚠️ OPTIONAL - Add if time permits, not required
 
-**AVQueuePlayer Implementation:**
-```swift
-struct PlayAllView: View {
-    @State private var messages: [VoiceMessage] = []
-    @State private var currentIndex = 0
-    @State private var queuePlayer: AVQueuePlayer?
+**react-native-track-player Implementation:**
+```typescript
+// src/screens/messages/PlayAllScreen.tsx
+import React, { useEffect, useState } from 'react';
+import { View, Text, Button } from 'react-native';
+import TrackPlayer, {
+  State,
+  Event,
+  useTrackPlayerEvents,
+  useProgress,
+} from 'react-native-track-player';
+import { VoiceMessage } from '../../types/VoiceMessage';
+import { api } from '../../services/api';
 
-    func startPlayAll() async {
-        // Stream directly from S3 URLs
-        let playerItems = messages.map { message in
-            AVPlayerItem(url: message.audioURL)  // No localAudioURL, just stream
-        }
+function PlayAllScreen({ route }) {
+  const { groupId } = route.params;
+  const [messages, setMessages] = useState<VoiceMessage[]>([]);
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const progress = useProgress();
 
-        queuePlayer = AVQueuePlayer(items: playerItems)
+  useEffect(() => {
+    async function loadAndPlay() {
+      // Fetch unheard messages
+      const unheard = await api.fetchUnheardMessages(groupId);
+      setMessages(unheard);
 
-        // Observe when each message finishes
-        NotificationCenter.default.addObserver(
-            forName: .AVPlayerItemDidPlayToEndTime,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            await self?.onMessageFinished()
-        }
+      // Convert to tracks (track-player format)
+      const tracks = unheard.map(msg => ({
+        id: msg.id,
+        url: msg.audioURL,              // S3 URL - streams directly!
+        title: `Message from ${msg.senderPhone}`,
+        duration: msg.duration,
+      }));
 
-        queuePlayer?.play()
+      // Setup queue and play
+      await TrackPlayer.reset();
+      await TrackPlayer.add(tracks);
+      await TrackPlayer.play();
     }
 
-    func onMessageFinished() async {
-        // Mark current message as played
-        let messageID = messages[currentIndex].id
-        try? await APIClient.shared.markAsPlayed(messageID)
+    loadAndPlay();
+  }, [groupId]);
 
-        currentIndex += 1
+  // Listen for track changes (to mark as played)
+  useTrackPlayerEvents([Event.PlaybackTrackChanged], async (event) => {
+    if (event.type === Event.PlaybackTrackChanged) {
+      // Mark previous track as played
+      if (event.previousTrack != null && event.previousTrack < messages.length) {
+        const prevMessage = messages[event.previousTrack];
+        await api.markAsPlayed(prevMessage.id);
+      }
+
+      // Update current index
+      if (event.nextTrack != null) {
+        setCurrentIndex(event.nextTrack);
+      }
     }
+  });
+
+  const currentMessage = messages[currentIndex];
+
+  return (
+    <View>
+      <Text>Playing {currentIndex + 1} of {messages.length}</Text>
+      {currentMessage && (
+        <Text>From: {currentMessage.senderPhone}</Text>
+      )}
+      <Text>
+        {Math.floor(progress.position / 60)}:
+        {Math.floor(progress.position % 60).toString().padStart(2, '0')}
+        {' / '}
+        {Math.floor(progress.duration / 60)}:
+        {Math.floor(progress.duration % 60).toString().padStart(2, '0')}
+      </Text>
+      <Button title="Pause" onPress={() => TrackPlayer.pause()} />
+      <Button title="Skip" onPress={() => TrackPlayer.skipToNext()} />
+      <Button title="Stop" onPress={() => TrackPlayer.stop()} />
+    </View>
+  );
 }
 ```
+
+**Key benefits:**
+- ✅ Auto-advances to next track
+- ✅ Streams from S3 (no local caching)
+- ✅ Background playback works automatically
+- ✅ Lock screen controls work
+- ✅ Handles buffering automatically
+- ✅ ~50 lines vs 150+ lines with manual implementation
 
 ---
 
@@ -699,121 +826,226 @@ func handleNotification(messageID: String, groupID: String) {
 
 ## Services Layer
 
-### APIClient
+### API Client (Axios)
 
-```swift
-class APIClient {
-    private let baseURL = "https://api.yourapp.com"
-    private let session = URLSession.shared
+```typescript
+// src/services/api.ts
+import axios from 'axios';
+import * as SecureStore from 'expo-secure-store';
+import { Group, VoiceMessage, User } from '../types';
 
-    // Auth
-    func register(phoneNumber: String, displayName: String) async throws -> AuthResponse
-    func login(phoneNumber: String, code: String) async throws -> AuthResponse
+const api = axios.create({
+  baseURL: 'https://api.yourapp.com',  // Update with production URL
+  timeout: 10000,
+});
 
-    // Groups
-    func fetchGroups() async throws -> [Group]
-    func createGroup(name: String, memberPhoneNumbers: [String]) async throws -> Group
-    func fetchGroup(id: String) async throws -> Group
+// Add JWT to all requests
+api.interceptors.request.use(async (config) => {
+  const token = await SecureStore.getItemAsync('jwt_token');
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
 
-    // Messages
-    func fetchMessages(groupID: String) async throws -> [VoiceMessage]
-    func fetchUnheardMessages(groupID: String) async throws -> UnheardResponse
-    func getUploadURL(groupID: String, duration: TimeInterval) async throws -> UploadURLResponse
-    func createMessage(messageID: String, groupID: String, audioURL: String, duration: TimeInterval) async throws -> VoiceMessage
-    func markAsPlayed(messageID: String) async throws
-
-    // Notifications
-    func registerDeviceToken(_ token: String) async throws
+// Auth
+export async function exchangeFirebaseToken(idToken: string) {
+  const response = await api.post('/auth', { idToken });
+  return response.data;  // { token, user }
 }
-```
 
-**Questions:**
-- Error handling strategy?
-- Retry logic for failed requests?
-- Request/response logging?
-- Token refresh handling?
-
----
-
-### AudioRecorder
-
-```swift
-class AudioRecorder: NSObject, ObservableObject {
-    @Published var isRecording = false
-    @Published var recordingTime: TimeInterval = 0
-
-    private var audioRecorder: AVAudioRecorder?
-    private var timer: Timer?
-
-    func startRecording() throws { }
-    func stopRecording() -> URL? { }
-    func cancelRecording() { }
-
-    private func setupAudioSession() throws { }
+// Groups
+export async function fetchGroups(): Promise<Group[]> {
+  const response = await api.get('/groups');
+  return response.data;
 }
-```
 
-**Questions:**
-- Audio session configuration?
-- Handle interruptions (phone calls)?
-- Background recording?
-- File cleanup strategy?
+export async function createGroup(name: string, memberPhones: string[]): Promise<Group> {
+  const response = await api.post('/groups', { name, members: memberPhones });
+  return response.data;
+}
 
----
+// Messages
+export async function fetchMessages(groupId: string): Promise<VoiceMessage[]> {
+  const response = await api.get(`/groups/${groupId}/messages`);
+  return response.data;
+}
 
-### AudioPlayer
+export async function fetchUnheardMessages(groupId: string): Promise<VoiceMessage[]> {
+  const response = await api.get(`/groups/${groupId}/unheard`);
+  return response.data;
+}
 
-```swift
-class AudioPlayer: NSObject, ObservableObject {
-    @Published var isPlaying = false
-    @Published var currentTime: TimeInterval = 0
-    @Published var duration: TimeInterval = 0
+export async function getUploadURL(groupId: string, duration: number) {
+  const response = await api.post('/messages/upload', { groupId, duration });
+  return response.data;  // { uploadURL, audioURL }
+}
 
-    private var player: AVAudioPlayer?
+export async function createMessage(data: {
+  groupId: string;
+  audioURL: string;
+  duration: number;
+}): Promise<VoiceMessage> {
+  const response = await api.post('/messages', data);
+  return response.data;
+}
 
-    func play(url: URL) throws { }
-    func pause() { }
-    func stop() { }
-    func seek(to time: TimeInterval) { }
+export async function markAsPlayed(messageId: string): Promise<void> {
+  await api.put(`/messages/${messageId}/played`);
+}
+
+// Notifications
+export async function registerDeviceToken(token: string): Promise<void> {
+  await api.post('/notifications/register', { deviceToken: token });
 }
 ```
 
 ---
 
-### AudioCache
+### Audio Recorder
 
-```swift
-class AudioCache {
-    private let cacheDirectory: URL
-    private let maxCacheSize: Int64 = 100 * 1024 * 1024  // 100 MB
+```typescript
+// src/services/audioRecorder.ts
+import AudioRecorderPlayer from 'react-native-audio-recorder-player';
+import { Platform } from 'react-native';
+import RNFS from 'react-native-fs';
 
-    func cacheAudio(from url: URL, messageID: String) async throws -> URL
-    func getCachedAudio(messageID: String) -> URL?
-    func removeCachedAudio(messageID: String) throws
-    func clearExpiredCache() throws
-    func getCacheSize() -> Int64
+const audioRecorder = new AudioRecorderPlayer();
+
+export class AudioRecorderService {
+  private recordingPath: string | null = null;
+
+  async startRecording(): Promise<void> {
+    const path = `${RNFS.CachesDirectoryPath}/recording_${Date.now()}.aac`;
+    this.recordingPath = path;
+
+    const audioSet = {
+      AudioEncoderAndroid: 'aac',
+      AudioSourceAndroid: 'MIC',
+      AVEncoderAudioQualityKeyIOS: 'medium',
+      AVNumberOfChannelsKeyIOS: 1,  // Mono
+      AVFormatIDKeyIOS: 'aac',
+      AVSampleRateKeyIOS: 44100,
+      AudioEncodingBitRateAndroid: 32000,
+    };
+
+    await audioRecorder.startRecorder(path, audioSet);
+  }
+
+  async stopRecording(): Promise<string> {
+    const result = await audioRecorder.stopRecorder();
+    return this.recordingPath!;
+  }
+
+  async cancelRecording(): Promise<void> {
+    await audioRecorder.stopRecorder();
+    if (this.recordingPath && await RNFS.exists(this.recordingPath)) {
+      await RNFS.unlink(this.recordingPath);
+    }
+    this.recordingPath = null;
+  }
+
+  onProgress(callback: (position: number) => void) {
+    audioRecorder.addRecordBackListener((e) => {
+      callback(e.currentPosition / 1000);  // Convert to seconds
+    });
+  }
 }
-```
 
-**Questions:**
-- Cache eviction policy (LRU, size-based, time-based)?
-- Pre-cache strategy for "Play All"?
-- Cache storage location (Caches vs Documents)?
+export const audioRecorderService = new AudioRecorderService();
+```
 
 ---
 
-### KeychainManager
+### Audio Player (Track Player Wrapper)
 
-```swift
-class KeychainManager {
-    static let shared = KeychainManager()
+```typescript
+// src/services/audioPlayer.ts
+import TrackPlayer, { Track, State } from 'react-native-track-player';
+import { VoiceMessage } from '../types/VoiceMessage';
 
-    func saveToken(_ token: String) throws
-    func getToken() -> String?
-    func deleteToken() throws
+export class AudioPlayerService {
+  async playAll(messages: VoiceMessage[]): Promise<void> {
+    const tracks: Track[] = messages.map(msg => ({
+      id: msg.id,
+      url: msg.audioURL,
+      title: `Message from ${msg.senderPhone}`,
+      duration: msg.duration,
+    }));
 
-    func saveUserID(_ userID: String) throws
-    func getUserID() -> String?
+    await TrackPlayer.reset();
+    await TrackPlayer.add(tracks);
+    await TrackPlayer.play();
+  }
+
+  async pause(): Promise<void> {
+    await TrackPlayer.pause();
+  }
+
+  async play(): Promise<void> {
+    await TrackPlayer.play();
+  }
+
+  async skipToNext(): Promise<void> {
+    await TrackPlayer.skipToNext();
+  }
+
+  async skipToPrevious(): Promise<void> {
+    await TrackPlayer.skipToPrevious();
+  }
+
+  async stop(): Promise<void> {
+    await TrackPlayer.stop();
+    await TrackPlayer.reset();
+  }
+
+  async getState(): Promise<State> {
+    return await TrackPlayer.getState();
+  }
+}
+
+export const audioPlayerService = new AudioPlayerService();
+```
+
+**Note:** No AudioCache service needed - track-player handles buffering and streaming automatically.
+
+---
+
+### Storage Service
+
+```typescript
+// src/services/storage.ts
+import * as SecureStore from 'expo-secure-store';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+// Secure storage (uses iOS Keychain)
+export async function saveToken(token: string): Promise<void> {
+  await SecureStore.setItemAsync('jwt_token', token);
+}
+
+export async function getToken(): Promise<string | null> {
+  return await SecureStore.getItemAsync('jwt_token');
+}
+
+export async function deleteToken(): Promise<void> {
+  await SecureStore.deleteItemAsync('jwt_token');
+}
+
+export async function saveUserId(userId: string): Promise<void> {
+  await SecureStore.setItemAsync('user_id', userId);
+}
+
+export async function getUserId(): Promise<string | null> {
+  return await SecureStore.getItemAsync('user_id');
+}
+
+// Non-secure storage for app state
+export async function saveLastGroupId(groupId: string): Promise<void> {
+  await AsyncStorage.setItem('last_group_id', groupId);
+}
+
+export async function getLastGroupId(): Promise<string | null> {
+  return await AsyncStorage.getItem('last_group_id');
 }
 ```
 
@@ -1101,17 +1333,25 @@ class AppState: ObservableObject {
 
 ---
 
-## Open Questions Summary
+## Architecture Decisions Summary
 
-1. ✅ **Auth:** Firebase Authentication SDK (DECIDED)
-2. ✅ **Architecture:** Simple SwiftUI (Views + Services) - Fastest for MVP (DECIDED)
-3. ✅ **Persistence:** Keychain + UserDefaults only, NO local database (DECIDED)
-4. ✅ **Audio Caching:** NONE - Stream from S3 on-demand (DECIDED per MVP)
-5. ❌ **Background Playback:** Required for MVP or post-launch? (POST-MVP - Confirmed)
-6. ✅ **Permissions:** Just-in-time requests (mic on first record, notifications after auth) (DECIDED)
-7. ✅ **Testing:** 8-10 UI tests for critical paths only (DECIDED)
-8. ✅ **Design:** iOS default components, system colors, light mode only (DECIDED)
-9. ✅ **iOS Version:** iOS 17+ only (DECIDED per MVP)
+1. ✅ **Platform:** React Native (bare/ejected workflow for track-player support)
+2. ✅ **Language:** TypeScript
+3. ✅ **State Management:** Zustand (simple, performant)
+4. ✅ **Navigation:** React Navigation
+5. ✅ **Auth:** Firebase Authentication SDK (@react-native-firebase/auth)
+6. ✅ **Architecture:** Zustand + React Components - No Redux complexity
+7. ✅ **Persistence:** expo-secure-store + AsyncStorage only, NO local database
+8. ✅ **Audio Recording:** react-native-audio-recorder-player
+9. ✅ **Audio Playback:** react-native-track-player (with background support!)
+10. ✅ **Audio Caching:** NONE - Stream from S3 on-demand (track-player handles buffering)
+11. ✅ **Background Playback:** YES - Essential for Play All UX
+12. ✅ **API Client:** Axios with TypeScript
+13. ✅ **Permissions:** Just-in-time requests (mic on first record, notifications after auth)
+14. ✅ **Testing:** 8-10 integration tests for critical paths only
+15. ✅ **Design:** React Native default components, light mode only
+16. ✅ **iOS Version:** iOS 13+ (React Native default)
+17. ✅ **Android Support:** Possible post-MVP (same codebase)
 
 **ALL ARCHITECTURE DECISIONS COMPLETE!** ✅
 

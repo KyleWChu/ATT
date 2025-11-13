@@ -1,43 +1,45 @@
-# iOS Architecture - SUMMARY
+# Mobile App Architecture - SUMMARY
 
 **Quick Reference for Coding Agents**
 
-This is a high-level summary of the complete iOS architecture. For detailed flows and implementation details, see `Phase0B-iOS-Architecture.md`.
+This is a high-level summary of the complete mobile app architecture using React Native. For detailed flows and implementation details, see `Phase0B-iOS-Architecture.md`.
 
 ---
 
 ## Purpose
 
-MVP iOS app for voice messaging with "Play All" feature. Timeline: 2-3 weeks. Solo developer, side project.
+MVP React Native app for voice messaging with "Play All" feature. Timeline: 2-3 weeks. Solo developer, side project.
 
 ---
 
 ## Tech Stack at a Glance
 
 ```
-Language:       Swift 5.9+
-UI Framework:   SwiftUI (Simple - Views + Services, no MVVM)
-iOS Version:    iOS 17+ only
-Audio:          AVFoundation (AVAudioRecorder, AVQueuePlayer)
-Network:        URLSession with async/await
-Auth:           Firebase Authentication SDK
-Persistence:    Keychain + UserDefaults only (NO local database)
-Notifications:  APNs via UserNotifications framework
-Dependencies:   Swift Package Manager (Firebase SDK only)
-Testing:        XCUITest (8-10 integration tests only)
+Platform:       React Native (bare/ejected from Expo)
+Language:       TypeScript
+UI Framework:   React Native + React Navigation
+State:          Zustand (simple stores)
+Audio Record:   react-native-audio-recorder-player
+Audio Playback: react-native-track-player (background support!)
+Network:        Axios with TypeScript
+Auth:           Firebase Authentication SDK (@react-native-firebase/auth)
+Persistence:    expo-secure-store (Keychain) + AsyncStorage
+Notifications:  Expo Push Notifications + APNs
+Dependencies:   npm (can use any RN library)
+Testing:        Jest + Detox (8-10 integration tests only)
 ```
 
 ---
 
 ## Architecture Overview
 
-**Pattern:** Simple SwiftUI (no MVVM, no TCA)
-- Views contain logic directly
+**Pattern:** Zustand + React Components (no Redux complexity)
+- Components use hooks and Zustand stores
 - Services handle backend/audio operations
 - Fastest path to MVP launch
 
 **Data Flow:**
-1. Views fetch fresh data from backend on appear
+1. Screens fetch fresh data from backend on mount
 2. No local caching (backend is source of truth)
 3. Stream audio directly from S3 URLs
 4. Backend tracks all state (playedBy[], expiresAt)
@@ -47,7 +49,7 @@ Testing:        XCUITest (8-10 integration tests only)
 2. Firebase sends SMS verification code
 3. User enters code → Firebase verifies
 4. Exchange Firebase token for backend JWT (POST /auth)
-5. Store JWT in Keychain (30-day expiration)
+5. Store JWT in expo-secure-store (iOS Keychain)
 6. Use JWT for all API calls
 
 **Message Flow:**
@@ -59,37 +61,70 @@ Testing:        XCUITest (8-10 integration tests only)
 
 ---
 
-## All 9 Key Decisions
+## All Key Decisions
 
-### Architecture & Persistence (4 decisions)
-1. **Architecture:** Simple SwiftUI (Views + Services) - no MVVM
-2. **Data Persistence:** Keychain + UserDefaults only (NO Core Data/SwiftData)
-3. **Network Layer:** URLSession with async/await
-4. **Audio Caching:** NONE - Stream from S3 on-demand
+### Platform & Architecture (6 decisions)
+1. **Platform:** React Native (bare/ejected workflow)
+2. **Language:** TypeScript
+3. **Architecture:** Zustand + React Components (no Redux)
+4. **State Management:** Zustand stores
+5. **Navigation:** React Navigation
+6. **Data Persistence:** expo-secure-store + AsyncStorage only (NO database)
 
-### Data Models (3 decisions)
-5. **User Model:** No displayName (show phone number)
-6. **Group Model:** No admin role (all members equal)
-7. **Message Model:** No caching fields (stream only)
+### Audio (3 decisions)
+7. **Audio Recording:** react-native-audio-recorder-player
+8. **Audio Playback:** react-native-track-player
+9. **Audio Caching:** NONE - Stream from S3 on-demand
+10. **Background Playback:** YES - Essential for Play All UX
+
+### Backend Integration (2 decisions)
+11. **Network Layer:** Axios with TypeScript
+12. **Auth:** Firebase Authentication SDK
 
 ### UI/UX (2 decisions)
-8. **Design:** iOS default components, system colors, light mode only
-9. **Permissions:** Just-in-time (mic on record, notifications after auth)
+13. **Design:** React Native default components, light mode only
+14. **Permissions:** Just-in-time (mic on record, notifications after auth)
 
 ---
 
-## Data Models (3 models)
+## Data Models (TypeScript Interfaces)
 
 **User:**
-- userID, phoneNumber, createdAt, deviceToken (local only)
+```typescript
+interface User {
+  id: string;
+  phoneNumber: string;
+  createdAt: string;
+  deviceToken?: string;  // Local only
+}
+```
 
 **Group:**
-- groupID, name, members[], createdAt
-- NO admin role - all members can add/remove
+```typescript
+interface Group {
+  id: string;
+  name: string;
+  members: GroupMember[];
+  createdAt: string;
+}
+```
+- NO admin role - all members equal
 
 **VoiceMessage:**
-- messageID, groupID, senderID, audioURL (S3), duration, timestamp
-- expiresAt, transcript (nullable), playedBy[], createdAt
+```typescript
+interface VoiceMessage {
+  id: string;
+  groupID: string;
+  senderID: string;
+  audioURL: string;              // S3 URL for streaming
+  duration: number;              // seconds
+  timestamp: string;
+  expiresAt: string;
+  transcript: string | null;     // Nullable for MVP
+  playedBy: string[];            // Array of userIDs
+  createdAt: string;
+}
+```
 - NO caching fields (localAudioURL, isDownloading, etc.)
 
 ---
@@ -97,38 +132,50 @@ Testing:        XCUITest (8-10 integration tests only)
 ## Project Structure
 
 ```
-VoiceApp/
-├── Models/
-│   ├── User.swift
-│   ├── Group.swift
-│   ├── VoiceMessage.swift
-│   └── APIModels.swift
-├── Views/
-│   ├── Auth/
-│   │   ├── LoginView.swift
-│   │   └── PhoneVerificationView.swift
-│   ├── Groups/
-│   │   ├── GroupListView.swift
-│   │   ├── CreateGroupView.swift
-│   │   └── GroupChatView.swift
-│   └── Messages/
-│       ├── MessageRowView.swift
-│       ├── RecordingView.swift
-│       └── PlayAllView.swift
-├── Services/
-│   ├── APIClient.swift              # All backend API calls
-│   ├── FirebaseAuthService.swift   # Phone verification
-│   ├── AudioRecorder.swift          # Recording logic
-│   ├── AudioPlayer.swift            # Play All streaming
-│   ├── NotificationManager.swift   # Push notifications
-│   └── KeychainManager.swift       # Secure token storage
-└── Utils/
-    ├── Extensions/
-    ├── Constants.swift
-    └── Logger.swift
+mobile/
+├── App.tsx
+├── app.json
+├── package.json
+├── ios/                         # Native iOS code (auto-generated)
+├── android/                     # Native Android code (auto-generated)
+├── src/
+│   ├── types/
+│   │   ├── User.ts
+│   │   ├── Group.ts
+│   │   ├── VoiceMessage.ts
+│   │   └── api.ts
+│   ├── screens/
+│   │   ├── auth/
+│   │   │   ├── LoginScreen.tsx
+│   │   │   └── PhoneVerificationScreen.tsx
+│   │   ├── groups/
+│   │   │   ├── GroupListScreen.tsx
+│   │   │   ├── CreateGroupScreen.tsx
+│   │   │   └── GroupChatScreen.tsx
+│   │   └── messages/
+│   │       ├── RecordingScreen.tsx
+│   │       └── PlayAllScreen.tsx
+│   ├── components/
+│   │   ├── MessageRow.tsx
+│   │   └── GroupCard.tsx
+│   ├── stores/                  # Zustand
+│   │   ├── authStore.ts
+│   │   ├── groupStore.ts
+│   │   └── audioStore.ts
+│   ├── services/
+│   │   ├── api.ts               # Axios client
+│   │   ├── auth.ts              # Firebase wrapper
+│   │   ├── audioRecorder.ts
+│   │   ├── audioPlayer.ts       # Track player wrapper
+│   │   ├── storage.ts           # Secure storage
+│   │   └── notifications.ts
+│   ├── navigation/
+│   │   └── AppNavigator.tsx
+│   └── utils/
+└── playback-service.ts          # Background audio service
 ```
 
-**No ViewModels, No AudioCache** (Simple SwiftUI, streaming only)
+**No database, No cache** (Simple, streaming only)
 
 ---
 
@@ -136,15 +183,15 @@ VoiceApp/
 
 ### 1. Authentication (Firebase SDK)
 ```
-LoginView → Enter phone → Firebase sends SMS
-PhoneVerificationView → Enter code → Firebase verifies
-Exchange Firebase token → Backend JWT → Store in Keychain
-→ GroupListView
+LoginScreen → Enter phone → Firebase sends SMS
+PhoneVerificationScreen → Enter code → Firebase verifies
+Exchange Firebase token → Backend JWT → Store in secure-store
+→ GroupListScreen
 ```
 
 ### 2. Recording Flow (Minimal)
 ```
-Tap record → RecordingView (modal)
+Tap record → RecordingScreen (modal)
 Show timer, Cancel, Stop/Send buttons
 On stop → Upload to S3 → Create message record → Dismiss
 NO preview, NO pause, NO waveform for MVP
@@ -152,12 +199,13 @@ NO preview, NO pause, NO waveform for MVP
 
 ### 3. Play All (Key Feature!)
 ```
-GroupChatView → "Play All (X min)" banner
+GroupChatScreen → "Play All (X min)" button
 Tap → Fetch unheard (GET /groups/:id/unheard)
-PlayAllView (FULL SCREEN) → Stream with AVQueuePlayer
+PlayAllScreen (FULL SCREEN) → react-native-track-player
 Auto-play sequentially → Mark as played after each
-Handle interruptions (phone calls) → Resume after
-NO background playback, NO transcript display (MVP)
+✅ Background playback works
+✅ Lock screen controls work
+✅ Handle interruptions (phone calls) → Resume after
 ```
 
 ### 4. Push Notifications
@@ -193,56 +241,83 @@ Tap → Navigate to group and Play All
 ## Key Implementation Notes
 
 **No Local Caching:**
-- Every view fetches fresh data on appear
-- No Core Data, no SwiftData, no audio file cache
-- Backend is source of truth (MongoDB)
-- Network required (no offline mode)
+```typescript
+// Every screen fetches fresh data on mount
+function GroupListScreen() {
+  const [groups, setGroups] = useState<Group[]>([]);
 
-**Simple SwiftUI Pattern:**
-```swift
-struct GroupListView: View {
-    @State private var groups: [Group] = []
-
-    var body: some View {
-        List(groups) { group in
-            GroupRow(group: group)
-        }
-        .task {
-            groups = try await APIClient.shared.fetchGroups()
-        }
+  useEffect(() => {
+    async function load() {
+      const groups = await api.fetchGroups();  // No cache
+      setGroups(groups);
     }
+    load();
+  }, []);
 }
 ```
 
-**Streaming Audio (No Download):**
-```swift
+**Zustand State Management:**
+```typescript
+// stores/authStore.ts
+export const useAuthStore = create<AuthStore>((set) => ({
+  user: null,
+  token: null,
+  login: (user, token) => set({ user, token }),
+  logout: () => set({ user: null, token: null }),
+}));
+
+// Usage in component
+function ProfileScreen() {
+  const user = useAuthStore((state) => state.user);
+  const logout = useAuthStore((state) => state.logout);
+
+  return <Button onPress={logout} title="Logout" />;
+}
+```
+
+**Streaming Audio with track-player:**
+```typescript
+import TrackPlayer from 'react-native-track-player';
+
 // Play All streams directly from S3
-let playerItems = messages.map { message in
-    AVPlayerItem(url: message.audioURL)  // S3 URL
+async function playAll(messages: VoiceMessage[]) {
+  const tracks = messages.map(msg => ({
+    id: msg.id,
+    url: msg.audioURL,  // S3 URL - streams directly!
+    title: `Message from ${msg.senderPhone}`,
+    duration: msg.duration,
+  }));
+
+  await TrackPlayer.reset();
+  await TrackPlayer.add(tracks);
+  await TrackPlayer.play();  // Background playback works!
 }
-queuePlayer = AVQueuePlayer(items: playerItems)
-queuePlayer?.play()
 ```
 
-**Audio Settings:**
-```swift
-// AAC, Mono, 32 kbps (good for voice)
-AVFormatIDKey: kAudioFormatMPEG4AAC
-AVSampleRateKey: 44100
-AVNumberOfChannelsKey: 1
-AVEncoderBitRateKey: 32000
+**Audio Recording Settings:**
+```typescript
+const audioSet = {
+  AudioEncoderAndroid: 'aac',
+  AVEncoderAudioQualityKeyIOS: 'medium',
+  AVNumberOfChannelsKeyIOS: 1,  // Mono
+  AVFormatIDKeyIOS: 'aac',
+  AVSampleRateKeyIOS: 44100,
+  AudioEncodingBitRateAndroid: 32000,  // 32 kbps
+};
 ```
 
 ---
 
 ## Testing Strategy
 
-**8-10 UI Tests (Critical Paths Only):**
+**8-10 Integration Tests (Critical Paths Only):**
 - Auth flow (2 tests)
 - Group management (2 tests)
 - Recording & sending (2 tests)
 - Play All feature (3 tests)
 - Push notifications (1 test)
+
+**Using:** Jest + Detox (E2E testing for React Native)
 
 **NO unit tests for MVP** - Simple architecture doesn't require isolated testing
 
@@ -253,11 +328,10 @@ AVEncoderBitRateKey: 32000
 ## What's NOT in MVP (Post-Launch)
 
 **Features:**
-- ❌ Individual message playback (Play All only)
+- ❌ Individual message playback (Play All only for MVP)
 - ❌ Transcription display
-- ❌ Background playback (lock screen controls)
 - ❌ Dark mode (light mode only)
-- ❌ Waveform visualization (optional if time permits)
+- ❌ Waveform visualization
 - ❌ Message seeking/scrubbing
 - ❌ Playback speed control
 - ❌ User profiles/avatars
@@ -266,10 +340,9 @@ AVEncoderBitRateKey: 32000
 **Technical:**
 - ❌ Local data caching
 - ❌ Offline mode
-- ❌ MVVM/TCA architecture
+- ❌ Redux (using Zustand instead)
 - ❌ Custom design system
-- ❌ Background audio downloads
-- ❌ Unit tests
+- ❌ Local audio downloads
 
 ---
 
@@ -277,21 +350,18 @@ AVEncoderBitRateKey: 32000
 
 **Microphone:**
 - When: User taps record button first time
-- Message: "VoiceApp needs access to your microphone to record voice messages."
+- Message: "After the Tone needs access to your microphone to record voice messages."
 
 **Notifications:**
 - When: After successful authentication
 - Message: "Get notified when you receive new voice messages from your groups."
 
-**Contacts:**
-- ❌ Skip for MVP (post-launch feature)
-
 ---
 
 ## Backend Alignment
 
-| Aspect | Backend | iOS | Aligned? |
-|--------|---------|-----|----------|
+| Aspect | Backend | Mobile | Aligned? |
+|--------|---------|--------|----------|
 | **Caching** | No Redis | No local cache | ✅ YES |
 | **Source of Truth** | MongoDB | Backend API | ✅ YES |
 | **Offline Support** | Not designed | Requires network | ✅ YES |
@@ -300,23 +370,25 @@ AVEncoderBitRateKey: 32000
 | **Message Expiry** | 48h TTL | Fetch fresh | ✅ YES |
 | **State Tracking** | playedBy[] | Backend tracks | ✅ YES |
 | **Admin Role** | None | None | ✅ YES |
-| **Testing** | 12 integration | 8-10 UI tests | ✅ YES |
+| **Testing** | 12 integration | 8-10 integration | ✅ YES |
+| **Language** | TypeScript | TypeScript | ✅ YES |
 
 ---
 
 ## Quick Decision Lookup
 
 Need to know if we're using...
-- MVVM? **No (Simple SwiftUI)**
-- Core Data? **No (Keychain + UserDefaults only)**
+- Redux? **No (Zustand)**
+- Database? **No (expo-secure-store + AsyncStorage only)**
 - Local caching? **No (stream on-demand)**
-- Individual playback? **No (Play All only)**
-- Background playback? **No (foreground only)**
+- Individual playback? **No (Play All only for MVP)**
+- Background playback? **YES (essential for UX)**
 - Dark mode? **No (light mode only)**
-- Custom design? **No (iOS defaults)**
-- Waveform? **Maybe (optional if time)**
+- Custom design? **No (RN defaults)**
+- Waveform? **No (post-MVP)**
 - Transcripts? **No (post-MVP)**
-- Audio cache? **No (stream from S3)**
+- Audio cache? **No (track-player handles buffering)**
+- Swift/SwiftUI? **No (React Native + TypeScript)**
 
 Everything is simplified for MVP. Add complexity post-launch only if needed.
 
@@ -325,22 +397,37 @@ Everything is simplified for MVP. Add complexity post-launch only if needed.
 ## Firebase Setup Required
 
 **Before implementation:**
-1. Create Firebase project
-2. Enable Authentication → Phone provider
-3. Download GoogleService-Info.plist for iOS
-4. Set up Firebase Admin SDK on backend (for token verification)
-5. Add Firebase SDK via Swift Package Manager
+1. ✅ Create Firebase project (already done)
+2. ✅ Enable Authentication → Phone provider (already done)
+3. Download google-services.json (Android) and GoogleService-Info.plist (iOS)
+4. ✅ Set up Firebase Admin SDK on backend (for token verification)
+5. Install @react-native-firebase/app and @react-native-firebase/auth
+6. Run `npx pod-install` for iOS
+
+---
+
+## Apple Developer Account
+
+**Status:** Delayed payment until Day 6-7 (before push notifications)
+- App Name: **"After the Tone"**
+- Bundle ID: **com.kylewchu.afterthetone**
+- Need $99/year for:
+  - Push notifications (APNs)
+  - TestFlight
+  - App Store submission
 
 ---
 
 ## Next Steps for Implementation
 
-1. **Setup:** Xcode project + Firebase SDK + Swift Package Manager
-2. **Models:** User, Group, VoiceMessage (3 files)
-3. **Services:** APIClient → KeychainManager → FirebaseAuthService → AudioRecorder → AudioPlayer
-4. **Views:** Auth → Groups → Recording → Play All
-5. **Tests:** 8-10 XCUITests for critical paths
-6. **Polish:** Error handling, loading states, permissions
+1. **Setup:** Create Expo app, eject to bare React Native
+2. **Install Dependencies:** track-player, audio-recorder-player, Firebase, etc.
+3. **Types:** User, Group, VoiceMessage (3 files)
+4. **Stores:** authStore, groupStore, audioStore (Zustand)
+5. **Services:** API client → Auth → Audio recorder → Audio player
+6. **Screens:** Auth → Groups → Recording → Play All
+7. **Tests:** 8-10 Detox tests for critical paths
+8. **Polish:** Error handling, loading states, permissions
 
 ---
 
@@ -349,7 +436,9 @@ Everything is simplified for MVP. Add complexity post-launch only if needed.
 - **Full Architecture:** `Phase0B-iOS-Architecture.md` (detailed flows and decisions)
 - **Backend Summary:** `Phase0B-Backend-API-Architecture-SUMMARY.md` (API contracts)
 - **MVP Scope:** `MVP-Bare-Bones-Definition.md` (the north star)
+- **Task Breakdown:** `02-TASK-BREAKDOWN.md` (all 76 tasks)
 
 ---
 
-**Last Updated:** November 12, 2025
+**Last Updated:** 2025-11-13
+**Status:** ✅ Updated for React Native
