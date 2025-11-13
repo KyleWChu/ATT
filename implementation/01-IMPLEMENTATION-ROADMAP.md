@@ -275,7 +275,7 @@ Start
          └──────────────> [Deploy ECS Service]
          │
          ▼
-[CloudWatch Alarms] ────> [Test iOS against Production]
+[CloudWatch Alarms] ────> [Test Mobile App against Production]
 ```
 
 ---
@@ -283,7 +283,7 @@ Start
 ### Phase 9: Launch (Sequential)
 
 ```
-[Build iOS Archive] ────> [Upload to TestFlight]
+[Build React Native App] ────> [Upload to TestFlight]
          │
          └──────────────> [Invite Testers]
          │
@@ -316,30 +316,30 @@ Backend Push Track:               Backend Testing Track:
 [Notifications]          ||       [Write tests as features complete]
 ```
 
-### Week 2 Optimization (iOS Focus)
+### Week 2 Optimization (Mobile Focus)
 
 **Day 8-10:**
 ```
-iOS Core Track:                   Backend Refinement:
-[iOS project setup]      ||       [Fix bugs from testing]
+Mobile Core Track:                Backend Refinement:
+[React Native setup]     ||       [Fix bugs from testing]
          ↓                                  ↓
-[iOS auth]               ||       [Deploy to staging]
+[Mobile auth screens]    ||       [Deploy to staging]
 ```
 
 **Day 11-14:**
 ```
-iOS Groups Track:                 iOS Recording Track:
-[Group views]            ||       [Audio recording]
+Mobile Groups Track:              Mobile Recording Track:
+[Group screens]          ||       [Audio recording]
          ↓                                  ↓
-iOS Play All Track:               iOS Push Track:
-[Play All view]          ||       [Notifications]
+Mobile Play All Track:            Mobile Push Track:
+[Play All screen]        ||       [Notifications]
 ```
 
 ### Week 3 Optimization (Deploy + Test)
 
 **Day 15-17:**
 ```
-AWS Infrastructure Track:         iOS Final Polish Track:
+AWS Infrastructure Track:         Mobile Final Polish Track:
 [VPC, ALB, ECS setup]    ||       [Bug fixes, UI polish]
 ```
 
@@ -360,13 +360,13 @@ AWS Infrastructure Track:         iOS Final Polish Track:
          ↓
 5. Backend Testing                            [Day 7-8]      ~6 hours
          ↓
-6. iOS Core (Project + Auth + Services)       [Day 8-10]    ~11 hours
+6. Mobile Core (React Native + Auth)          [Day 8-10]    ~11.5 hours
          ↓
-7. iOS Groups + Recording                     [Day 10-12]    ~8 hours
+7. Mobile Groups + Recording                  [Day 10-12]    ~8 hours
          ↓
-8. iOS Play All (Hero Feature)                [Day 12-13]    ~5 hours
+8. Mobile Play All (Hero Feature)             [Day 12-13]    ~4 hours
          ↓
-9. iOS Testing + Polish                       [Day 14-15]    ~6 hours
+9. Mobile Testing + Polish                    [Day 14-15]    ~6 hours
          ↓
 10. AWS Deployment                            [Day 15-17]    ~7 hours
          ↓
@@ -383,13 +383,13 @@ AWS Infrastructure Track:         iOS Final Polish Track:
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│  RISK: AVFoundation Learning Curve (Play All)               │
+│  RISK: react-native-track-player Setup (Play All)           │
 ├─────────────────────────────────────────────────────────────┤
 │  Mitigation:                                                │
-│  - Allocate Day 12-13 exclusively for Play All              │
-│  - Build simple prototype first (single audio stream)       │
-│  - Test with mock data before S3 integration                │
-│  Fallback: Individual playback if queue player fails        │
+│  - Allocate 2-3 hours for track-player setup on Day 10      │
+│  - Follow official docs for Expo ejection                   │
+│  - Test background audio early with physical device         │
+│  Fallback: Use expo-av with manual queue if needed          │
 └─────────────────────────────────────────────────────────────┘
 
 ┌─────────────────────────────────────────────────────────────┐
@@ -511,7 +511,7 @@ If timeline needs compression:
 - TestFlight build available
 
 ✅ **Integration Working:**
-- iOS app talks to production backend
+- Mobile app talks to production backend
 - Push notifications deliver
 - Audio uploads to S3 and plays back
 - Messages expire after 48 hours

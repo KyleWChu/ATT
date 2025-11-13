@@ -41,11 +41,12 @@ This breakdown organizes ~60-70 hours of work into 7 phases. Tasks are sized at 
   - Steps: Create bucket, configure CORS for iOS, enable AES256 encryption, setup lifecycle policy (48h deletion)
   - Deliverable: S3 bucket name and IAM credentials
 
-- [ ] **#4: Setup Apple Developer account** (30 min)
+- [ ] **#4: Document app identity (FREE - no payment yet)** (15 min)
   - Dependencies: None
-  - Blocks: iOS testing and push notifications
-  - Steps: Enroll in program, create App ID, generate APNs auth key
-  - Deliverable: APNs key (keyId, teamId, p8 file)
+  - Blocks: Nothing (payment will be needed on Day 6-7 before push notifications)
+  - Steps: Document app name ("After the Tone"), bundle ID (com.kylewchu.afterthetone), note that $99/year Apple Developer Program enrollment will be needed on Day 6-7 for APNs and TestFlight
+  - Deliverable: App configuration documented
+  - **Note:** The $99 Apple Developer Program payment is intentionally delayed until Day 6-7 (right before implementing push notifications in Phase 3, Task #26). You can develop and test the entire app for free until then using Xcode and simulators.
 
 - [ ] **#5: Local development environment setup** (1 hour)
   - Dependencies: None
@@ -213,8 +214,10 @@ This breakdown organizes ~60-70 hours of work into 7 phases. Tasks are sized at 
 
 ### Push Notifications - ~3 hours
 
+**⚠️ IMPORTANT:** Before starting Task #26, enroll in the Apple Developer Program ($99/year) and generate APNs credentials (keyId, teamId, .p8 file). See Task #4 note for details.
+
 - [ ] **#26: Setup APNs client** (1.5 hours)
-  - Dependencies: APNs credentials
+  - Dependencies: APNs credentials (requires Apple Developer Program enrollment - $99/year)
   - Blocks: Push notifications
   - Steps: Initialize apn library, configure with auth key, create send function
   - Deliverable: APNs service ready
@@ -277,242 +280,250 @@ This breakdown organizes ~60-70 hours of work into 7 phases. Tasks are sized at 
 
 ---
 
-## Phase 5: iOS Core (Days 8-10)
+## Phase 5: Mobile App Core (Days 8-10)
 
-### Project Setup - ~2 hours
+### Project Setup - ~3 hours
 
-- [ ] **#34: Create Xcode project** (1 hour)
-  - Dependencies: Xcode installed, Apple Developer account
-  - Blocks: All iOS work
-  - Steps: Create new iOS app project, set minimum iOS 17, configure bundle ID, add Firebase SDK via SPM
-  - Deliverable: Empty Xcode project
-  - Files: VoiceApp.xcodeproj
+- [ ] **#34: Create and setup React Native project** (2 hours)
+  - Dependencies: Node.js 20, Xcode installed
+  - Blocks: All mobile work
+  - Steps: Create Expo app with TypeScript template, run `npx expo prebuild` to eject to bare workflow, configure app.json with bundle ID (com.kylewchu.afterthetone), install dependencies (React Navigation, Zustand)
+  - Deliverable: Bare React Native project ready
+  - Files: App.tsx, app.json, package.json, ios/, android/
 
-- [ ] **#35: Add Firebase SDK and GoogleService-Info.plist** (30 min)
-  - Dependencies: Xcode project, Firebase plist
+- [ ] **#35: Install and configure audio libraries** (45 min)
+  - Dependencies: Bare React Native project
+  - Blocks: Audio features
+  - Steps: Install react-native-track-player and react-native-audio-recorder-player, run `npx pod-install`, configure track-player playback service, add background audio capabilities to iOS
+  - Deliverable: Audio libraries configured
+  - Files: playback-service.ts, ios/VoiceApp/Info.plist (background modes)
+
+- [ ] **#36: Setup Firebase SDK and configure** (45 min)
+  - Dependencies: React Native project, Firebase plist
   - Blocks: Firebase authentication
-  - Steps: Add FirebaseAuth package, add plist to project, configure FirebaseApp in main
+  - Steps: Install @react-native-firebase/app and @react-native-firebase/auth, add GoogleService-Info.plist to ios/, run `npx pod-install`, configure Firebase in App.tsx
   - Deliverable: Firebase configured
-  - Files: GoogleService-Info.plist, VoiceAppApp.swift
+  - Files: GoogleService-Info.plist, App.tsx
 
-- [ ] **#36: Setup project structure** (30 min)
-  - Dependencies: Xcode project
-  - Blocks: Organized development
-  - Steps: Create folder groups (Models, Views, Services, Utils), create placeholder files
-  - Deliverable: Organized project structure
+### Data Models (TypeScript) - ~30 min
 
-### Data Models - ~1 hour
-
-- [ ] **#37: Create data models** (1 hour)
-  - Dependencies: Project structure
-  - Blocks: API client, views
-  - Steps: Define User, Group, VoiceMessage structs with Codable, add APIModels for requests/responses
-  - Deliverable: 4 model files
-  - Files: Models/User.swift, Models/Group.swift, Models/VoiceMessage.swift, Models/APIModels.swift
+- [ ] **#37: Create TypeScript type definitions** (30 min)
+  - Dependencies: Project setup
+  - Blocks: API client, screens
+  - Steps: Define User, Group, VoiceMessage, GroupMember interfaces, add API request/response types
+  - Deliverable: 4 type files
+  - Files: src/types/User.ts, src/types/Group.ts, src/types/VoiceMessage.ts, src/types/api.ts
 
 ### Core Services - ~5 hours
 
-- [ ] **#38: Implement KeychainManager** (1 hour)
-  - Dependencies: None
+- [ ] **#38: Implement storage service** (45 min)
+  - Dependencies: expo-secure-store installed
   - Blocks: Token storage
-  - Steps: Create save/load/delete for JWT token, handle errors
-  - Deliverable: Keychain service
-  - Files: Services/KeychainManager.swift
+  - Steps: Create save/load/delete functions for JWT token using expo-secure-store, add AsyncStorage helpers for non-sensitive data
+  - Deliverable: Storage service
+  - Files: src/services/storage.ts
 
-- [ ] **#39: Implement APIClient foundation** (2 hours)
-  - Dependencies: KeychainManager, data models
+- [ ] **#39: Implement API client with Axios** (2 hours)
+  - Dependencies: Storage service, type definitions
   - Blocks: All API calls
-  - Steps: Setup URLSession, create request builder with JWT auth, add response decoder, error handling
-  - Deliverable: Base API client
-  - Files: Services/APIClient.swift
+  - Steps: Setup Axios instance, create request interceptor for JWT auth, implement all API functions (auth, groups, messages), add error handling
+  - Deliverable: Complete API client
+  - Files: src/services/api.ts
 
-- [ ] **#40: Implement FirebaseAuthService** (2 hours)
-  - Dependencies: Firebase SDK
+- [ ] **#40: Implement Firebase auth service** (1.5 hours)
+  - Dependencies: Firebase SDK installed
   - Blocks: Phone authentication
-  - Steps: Phone number verification, SMS code verification, get Firebase ID token, exchange for backend JWT
+  - Steps: Wrap Firebase phone auth (send code, verify code), get Firebase ID token, handle errors, integrate with API client to exchange for JWT
   - Deliverable: Firebase auth service
-  - Files: Services/FirebaseAuthService.swift
+  - Files: src/services/auth.ts
 
-### Authentication UI - ~3 hours
+- [ ] **#41: Create Zustand auth store** (45 min)
+  - Dependencies: API client, storage service
+  - Blocks: Auth state management
+  - Steps: Create authStore with login/logout actions, persist user and token state, integrate with storage service
+  - Deliverable: Auth store ready
+  - Files: src/stores/authStore.ts
 
-- [ ] **#41: Create LoginView** (1.5 hours)
-  - Dependencies: FirebaseAuthService, APIClient
+### Authentication Screens - ~3 hours
+
+- [ ] **#42: Create LoginScreen** (1.5 hours)
+  - Dependencies: Firebase auth service, React Navigation
   - Blocks: User onboarding
-  - Steps: Phone number input field, validation, send code button, loading states, error handling
+  - Steps: Phone number input with validation, send code button, loading states, error handling, navigate to verification on success
   - Deliverable: Login screen
-  - Files: Views/Auth/LoginView.swift
+  - Files: src/screens/auth/LoginScreen.tsx
 
-- [ ] **#42: Create PhoneVerificationView** (1.5 hours)
-  - Dependencies: FirebaseAuthService, APIClient, KeychainManager
+- [ ] **#43: Create PhoneVerificationScreen** (1.5 hours)
+  - Dependencies: Firebase auth service, auth store
   - Blocks: Auth completion
-  - Steps: Code input field (6 digits), verify button, exchange for JWT, store in Keychain, navigate to groups
+  - Steps: 6-digit code input, verify button, exchange Firebase token for JWT, save to secure storage, update auth store, navigate to groups
   - Deliverable: Verification screen
-  - Files: Views/Auth/PhoneVerificationView.swift
+  - Files: src/screens/auth/PhoneVerificationScreen.tsx
 
 ---
 
-## Phase 6: iOS Features (Days 10-14)
+## Phase 6: Mobile App Features (Days 10-14)
 
-### Groups UI - ~4 hours
+### Navigation & Groups Screens - ~5 hours
 
-- [ ] **#43: Implement group API methods in APIClient** (1 hour)
-  - Dependencies: APIClient foundation
-  - Blocks: Group views
-  - Steps: Add fetchGroups(), createGroup(), fetchGroupDetails(), addMembers(), leaveGroup()
-  - Deliverable: Group API methods
-  - Files: Services/APIClient.swift (extend)
+- [ ] **#44: Setup React Navigation** (1 hour)
+  - Dependencies: React Navigation installed
+  - Blocks: All screen navigation
+  - Steps: Create stack navigator, configure auth flow vs main flow, setup screen options, add deep linking configuration
+  - Deliverable: Navigation configured
+  - Files: src/navigation/AppNavigator.tsx
 
-- [ ] **#44: Create GroupListView** (1.5 hours)
-  - Dependencies: Group API methods
+- [ ] **#45: Create Zustand group store** (30 min)
+  - Dependencies: API client
+  - Blocks: Group state management
+  - Steps: Create groupStore with fetchGroups, createGroup, currentGroup state
+  - Deliverable: Group store
+  - Files: src/stores/groupStore.ts
+
+- [ ] **#46: Create GroupListScreen** (1.5 hours)
+  - Dependencies: Group store, navigation
   - Blocks: Main navigation
-  - Steps: Fetch and display groups, show unheard count, navigation to group chat, create group button, pull to refresh
+  - Steps: Fetch and display groups using FlatList, show unheard count badge, navigation to group chat, create group button, pull to refresh
   - Deliverable: Group list screen
-  - Files: Views/Groups/GroupListView.swift
+  - Files: src/screens/groups/GroupListScreen.tsx
 
-- [ ] **#45: Create CreateGroupView** (1 hour)
-  - Dependencies: Group API methods
+- [ ] **#47: Create CreateGroupScreen** (1 hour)
+  - Dependencies: Group store
   - Blocks: Group creation
-  - Steps: Group name input, add members (phone numbers), create button, validation, dismiss on success
+  - Steps: Group name input, add members (phone numbers in TextInput), create button, validation, navigate back on success
   - Deliverable: Create group screen
-  - Files: Views/Groups/CreateGroupView.swift
+  - Files: src/screens/groups/CreateGroupScreen.tsx
 
-- [ ] **#46: Create GroupChatView** (1.5 hours)
-  - Dependencies: Group API methods, message API methods
+- [ ] **#48: Create GroupChatScreen** (1 hour)
+  - Dependencies: Group store, API client
   - Blocks: Message viewing
-  - Steps: Display messages, show sender phone, show duration, Play All banner, record button
+  - Steps: Display messages with FlatList, show sender phone and duration, Play All banner (if unheard > 0), record button, navigate to PlayAll and Recording screens
   - Deliverable: Group chat screen
-  - Files: Views/Groups/GroupChatView.swift
+  - Files: src/screens/groups/GroupChatScreen.tsx
 
-### Audio Recording - ~4 hours
+### Audio Recording - ~3 hours
 
-- [ ] **#47: Implement AudioRecorder service** (2 hours)
-  - Dependencies: None
+- [ ] **#49: Implement audio recorder service** (1.5 hours)
+  - Dependencies: react-native-audio-recorder-player installed
   - Blocks: Recording feature
-  - Steps: Setup AVAudioRecorder (AAC, mono, 32kbps), implement record/stop/cancel, handle permissions, 5-min max duration timer
+  - Steps: Wrap audio recorder library, implement startRecording/stopRecording/cancelRecording, handle permissions (PermissionsAndroid/iOS), configure AAC/mono/32kbps, 5-min max duration
   - Deliverable: Audio recorder service
-  - Files: Services/AudioRecorder.swift
+  - Files: src/services/audioRecorder.ts
 
-- [ ] **#48: Implement audio upload in APIClient** (1 hour)
-  - Dependencies: APIClient foundation, S3 upload endpoint
-  - Blocks: Message sending
-  - Steps: Get presigned URL, upload audio file to S3, create message record
-  - Deliverable: Upload methods
-  - Files: Services/APIClient.swift (extend)
-
-- [ ] **#49: Create RecordingView** (1 hour)
-  - Dependencies: AudioRecorder, upload methods
+- [ ] **#50: Create RecordingScreen** (1.5 hours)
+  - Dependencies: Audio recorder service, API client
   - Blocks: Voice message sending
-  - Steps: Modal view, timer display, record/stop/cancel buttons, upload on stop, loading state, error handling
+  - Steps: Modal screen, timer display, record/stop/cancel buttons, upload to S3 on stop (get presigned URL → upload → create message), loading state, error handling
   - Deliverable: Recording screen
-  - Files: Views/Messages/RecordingView.swift
+  - Files: src/screens/messages/RecordingScreen.tsx
 
-### Play All Feature - ~5 hours
+### Play All Feature - ~4 hours
 
-- [ ] **#50: Implement AudioPlayer service** (2.5 hours)
-  - Dependencies: None
+- [ ] **#51: Implement audio player service with track-player** (2 hours)
+  - Dependencies: react-native-track-player installed and configured
   - Blocks: Play All
-  - Steps: Setup AVQueuePlayer, load playlist from S3 URLs, play/pause/stop, track current message, handle interruptions (calls)
+  - Steps: Wrap track-player API, implement playAll(messages), pause/play/skipNext/stop functions, handle track change events, configure background audio
   - Deliverable: Audio player service
-  - Files: Services/AudioPlayer.swift
+  - Files: src/services/audioPlayer.ts
 
-- [ ] **#51: Implement Play All API methods** (30 min)
-  - Dependencies: APIClient foundation
-  - Blocks: Play All view
-  - Steps: Add fetchUnheardMessages(), markAsPlayed()
-  - Deliverable: Play All API methods
-  - Files: Services/APIClient.swift (extend)
+- [ ] **#52: Create Zustand audio store** (30 min)
+  - Dependencies: Audio player service
+  - Blocks: Audio state management
+  - Steps: Create audioStore with isPlaying, currentTrackIndex, messages state, integrate with track-player events
+  - Deliverable: Audio store
+  - Files: src/stores/audioStore.ts
 
-- [ ] **#52: Create PlayAllView** (2 hours)
-  - Dependencies: AudioPlayer, Play All API methods
+- [ ] **#53: Create PlayAllScreen** (1.5 hours)
+  - Dependencies: Audio player service, audio store, API client
   - Blocks: Core feature
-  - Steps: Full-screen view, show current message (sender, timestamp), play/pause button, progress indicator, auto-advance, mark as played on completion, close button
+  - Steps: Full-screen view, fetch unheard messages on mount, start playback, show current message (sender, timestamp), use useProgress hook for progress bar, play/pause/skip buttons, mark as played on track change, close button
   - Deliverable: Play All screen
-  - Files: Views/Messages/PlayAllView.swift
+  - Files: src/screens/messages/PlayAllScreen.tsx
 
 ### Push Notifications - ~2 hours
 
-- [ ] **#53: Implement NotificationManager** (1 hour)
-  - Dependencies: APIClient
+- [ ] **#54: Implement notification service** (1 hour)
+  - Dependencies: Expo notifications or @react-native-firebase/messaging
   - Blocks: Push notifications
-  - Steps: Request permission, get device token, register with backend, handle notification tap (navigate to group)
+  - Steps: Request permissions, get device token (APNs/FCM), register token with backend, handle notification received, handle notification tapped
   - Deliverable: Notification service
-  - Files: Services/NotificationManager.swift
+  - Files: src/services/notifications.ts
 
-- [ ] **#54: Register notifications after auth** (30 min)
-  - Dependencies: NotificationManager, PhoneVerificationView
+- [ ] **#55: Add notification registration after auth** (30 min)
+  - Dependencies: Notification service, auth store
   - Blocks: Receiving notifications
-  - Steps: Call NotificationManager after successful login, store registration state
+  - Steps: Call notification service after successful login in PhoneVerificationScreen, save registration state
   - Deliverable: Auto-registration
-  - Files: Views/Auth/PhoneVerificationView.swift (extend)
+  - Files: src/screens/auth/PhoneVerificationScreen.tsx (extend)
 
-- [ ] **#55: Add notification handling to app** (30 min)
-  - Dependencies: NotificationManager, GroupChatView
-  - Blocks: Deep linking
-  - Steps: Handle notification tap, extract groupId, navigate to GroupChatView
+- [ ] **#56: Add deep linking for notifications** (30 min)
+  - Dependencies: Notification service, navigation
+  - Blocks: Notification tap handling
+  - Steps: Configure deep link URL scheme in app.json, handle notification tap to extract groupId, navigate to GroupChatScreen with groupId param
   - Deliverable: Notification routing
-  - Files: VoiceAppApp.swift (extend)
+  - Files: App.tsx (extend), src/navigation/AppNavigator.tsx (extend)
 
 ---
 
-## Phase 7: iOS Testing & Polish (Days 14-15)
+## Phase 7: Mobile Testing & Polish (Days 14-15)
 
-### UI Tests - ~4 hours
+### Integration Tests - ~4 hours
 
-- [ ] **#56: Setup XCUITest target** (30 min)
-  - Dependencies: iOS app complete
-  - Blocks: All UI tests
-  - Steps: Create UI test target, configure test scheme
+- [ ] **#57: Setup Detox testing framework** (1 hour)
+  - Dependencies: Mobile app complete
+  - Blocks: All E2E tests
+  - Steps: Install Detox, configure detox config for iOS, setup test scripts in package.json, create test helpers
   - Deliverable: Test infrastructure
-  - Files: VoiceAppUITests/
+  - Files: .detoxrc.js, e2e/jest.config.js, e2e/helpers.ts
 
-- [ ] **#57: Write auth flow tests (2 tests)** (1 hour)
-  - Dependencies: Test target, auth views
+- [ ] **#58: Write auth flow tests (2 tests)** (45 min)
+  - Dependencies: Detox setup, auth screens
   - Blocks: None
   - Steps: Test successful login flow, test invalid code handling
   - Deliverable: Auth tests
-  - Files: VoiceAppUITests/AuthTests.swift
+  - Files: e2e/auth.test.ts
 
-- [ ] **#58: Write group management tests (2 tests)** (1 hour)
-  - Dependencies: Test target, group views
+- [ ] **#59: Write group management tests (2 tests)** (45 min)
+  - Dependencies: Detox setup, group screens
   - Blocks: None
   - Steps: Test create group, test group list display
   - Deliverable: Group tests
-  - Files: VoiceAppUITests/GroupTests.swift
+  - Files: e2e/groups.test.ts
 
-- [ ] **#59: Write recording tests (2 tests)** (1 hour)
-  - Dependencies: Test target, recording view
+- [ ] **#60: Write recording tests (2 tests)** (45 min)
+  - Dependencies: Detox setup, recording screen
   - Blocks: None
-  - Steps: Test record and send, test cancel recording
+  - Steps: Test record and send flow, test cancel recording
   - Deliverable: Recording tests
-  - Files: VoiceAppUITests/RecordingTests.swift
+  - Files: e2e/recording.test.ts
 
-- [ ] **#60: Write Play All tests (3 tests)** (1.5 hours)
-  - Dependencies: Test target, Play All view
+- [ ] **#61: Write Play All tests (3 tests)** (45 min)
+  - Dependencies: Detox setup, Play All screen
   - Blocks: None
   - Steps: Test Play All starts playback, test pause/resume, test marking as played
   - Deliverable: Play All tests
-  - Files: VoiceAppUITests/PlayAllTests.swift
+  - Files: e2e/playall.test.ts
 
 ### Polish - ~2 hours
 
-- [ ] **#61: Add error handling and loading states** (1 hour)
-  - Dependencies: All views complete
+- [ ] **#62: Add error handling and loading states** (1 hour)
+  - Dependencies: All screens complete
   - Blocks: None
-  - Steps: Add error alerts, loading spinners, retry buttons, empty states
+  - Steps: Add error alerts (using Alert or toast library), loading spinners (ActivityIndicator), retry buttons, empty states for lists
   - Deliverable: Better UX
-  - Files: Multiple view files
+  - Files: Multiple screen files
 
-- [ ] **#62: Add app icons and launch screen** (30 min)
+- [ ] **#63: Add app icons and splash screen** (30 min)
   - Dependencies: None
   - Blocks: None
-  - Steps: Generate simple icon set, configure launch screen
+  - Steps: Generate icon set using tool, update app.json with icon and splash configuration, run `npx expo prebuild` to apply
   - Deliverable: Branded app
-  - Files: Assets.xcassets
+  - Files: assets/icon.png, assets/splash.png, app.json
 
-- [ ] **#63: Test end-to-end user flow** (30 min)
+- [ ] **#64: Test end-to-end user flow** (30 min)
   - Dependencies: Everything complete
   - Blocks: None
-  - Steps: Manual test of full flow (auth → create group → record → send → Play All)
+  - Steps: Manual test of full flow on iOS simulator (auth → create group → record → send → Play All), test on physical device if available
   - Deliverable: Verified flow
 
 ---
@@ -614,7 +625,7 @@ This breakdown organizes ~60-70 hours of work into 7 phases. Tasks are sized at 
 
 ## Summary Statistics
 
-**Total Tasks:** 76 tasks (numbered #1-#76)
+**Total Tasks:** 77 tasks (numbered #1-#77)
 **Estimated Hours:** 60-70 hours
 **Timeline:** 15-18 days (solo developer, 4-5 hours/day)
 
@@ -623,16 +634,16 @@ This breakdown organizes ~60-70 hours of work into 7 phases. Tasks are sized at 
 - Phase 2 (Backend Core): 9 tasks (#6-#14), ~10 hours
 - Phase 3 (Backend Features): 14 tasks (#15-#28), ~12 hours
 - Phase 4 (Backend Testing): 5 tasks (#29-#33), ~6 hours
-- Phase 5 (iOS Core): 9 tasks (#34-#42), ~11 hours
-- Phase 6 (iOS Features): 13 tasks (#43-#55), ~15 hours
-- Phase 7 (iOS Testing): 8 tasks (#56-#63), ~6 hours
-- Phase 8 (Deployment): 9 tasks (#64-#72), ~7 hours
-- Phase 9 (Launch): 4 tasks (#73-#76), ~2-8 hours
+- Phase 5 (Mobile Core): 10 tasks (#34-#43), ~11.5 hours
+- Phase 6 (Mobile Features): 13 tasks (#44-#56), ~14 hours
+- Phase 7 (Mobile Testing): 8 tasks (#57-#64), ~6 hours
+- Phase 8 (Deployment): 9 tasks (#65-#73), ~7 hours
+- Phase 9 (Launch): 4 tasks (#74-#77), ~2-8 hours
 
 **Parallelization Opportunities:**
-- Backend and iOS setup can run in parallel after Phase 1
-- Backend tests can run while starting iOS development
-- iOS UI work can start once backend endpoints are done
+- Backend and Mobile setup can run in parallel after Phase 1
+- Backend tests can run while starting Mobile development
+- Mobile UI work can start once backend endpoints are done
 
 ---
 
@@ -643,11 +654,11 @@ Firebase/AWS/MongoDB Setup
     ↓
 Backend Auth (required for all endpoints)
     ↓
-Backend Groups & Messages (required for iOS integration)
+Backend Groups & Messages (required for Mobile integration)
     ↓
-iOS Auth (required for accessing backend)
+Mobile Auth (required for accessing backend)
     ↓
-iOS Groups, Recording, Play All (core features)
+Mobile Groups, Recording, Play All (core features)
     ↓
 Push Notifications (required for UX)
     ↓
@@ -661,12 +672,14 @@ TestFlight & Beta Testing
 ## Risk Mitigation
 
 **High-Risk Areas:**
-1. **AVFoundation (Play All)** - Learning curve for audio streaming
-   - Mitigation: Allocate extra time, test early with mock data
-2. **Push Notifications** - APNs setup and debugging
-   - Mitigation: Test with physical device early, verify certificates
+1. **react-native-track-player (Play All)** - Ejecting from Expo, background audio setup
+   - Mitigation: Follow track-player docs carefully, test background audio early, allocate 2-3 hours for setup
+2. **Push Notifications** - APNs/FCM configuration and testing
+   - Mitigation: Test with physical device early, verify APNs certificates, use Expo notifications initially
 3. **AWS Deployment** - Infrastructure complexity
    - Mitigation: Use AWS CLI scripts, test health checks locally first
+4. **React Native Development** - New to mobile development
+   - Mitigation: Leverage existing React knowledge, start simple, add complexity gradually
 
 **Buffer Time:** 8+ hours built into estimates for unexpected issues
 
@@ -674,14 +687,16 @@ TestFlight & Beta Testing
 
 ## Success Criteria (MVP Done When...)
 
-✅ User can register with phone number
+✅ User can register with phone number (Firebase auth)
 ✅ User can create group with friends
-✅ User can record 5-min voice message
-✅ User can send message to group
+✅ User can record 5-min voice message (react-native-audio-recorder-player)
+✅ User can send message to group (upload to S3)
 ✅ Friend receives push notification
-✅ Friend can tap "Play All" and hear message
+✅ Friend can tap "Play All" and hear messages (react-native-track-player)
+✅ Background audio works (can lock screen while listening)
 ✅ Message disappears after 48 hours
 ✅ No crashes during core flow
+✅ Works on both iOS simulator and physical device
 
 ---
 
