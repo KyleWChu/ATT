@@ -511,7 +511,7 @@ If timeline needs compression:
 - TestFlight build available
 
 ✅ **Integration Working:**
-- iOS app talks to production backend
+- Mobile app talks to production backend
 - Push notifications deliver
 - Audio uploads to S3 and plays back
 - Messages expire after 48 hours
