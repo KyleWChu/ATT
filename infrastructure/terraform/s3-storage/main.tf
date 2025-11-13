@@ -85,6 +85,8 @@ resource "aws_s3_bucket_lifecycle_configuration" "voice_messages" {
     id     = "delete-after-48h"
     status = "Enabled"
 
+    filter {} # Apply to all objects in bucket
+
     expiration {
       days = 2 # 48 hours
     }
