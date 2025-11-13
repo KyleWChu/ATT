@@ -41,7 +41,7 @@ This breakdown organizes ~60-70 hours of work into 7 phases. Tasks are sized at 
   - Steps: Create bucket, configure CORS for iOS, enable AES256 encryption, setup lifecycle policy (48h deletion)
   - Deliverable: S3 bucket name and IAM credentials
 
-- [ ] **#4: Document app identity (FREE - no payment yet)** (15 min)
+- [x] **#4: Document app identity (FREE - no payment yet)** (15 min)
   - Dependencies: None
   - Blocks: Nothing (payment will be needed on Day 6-7 before push notifications)
   - Steps: Document app name ("After the Tone"), bundle ID (com.kylewchu.afterthetone), note that $99/year Apple Developer Program enrollment will be needed on Day 6-7 for APNs and TestFlight
