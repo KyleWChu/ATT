@@ -41,11 +41,12 @@ This breakdown organizes ~60-70 hours of work into 7 phases. Tasks are sized at 
   - Steps: Create bucket, configure CORS for iOS, enable AES256 encryption, setup lifecycle policy (48h deletion)
   - Deliverable: S3 bucket name and IAM credentials
 
-- [ ] **#4: Setup Apple Developer account** (30 min)
+- [ ] **#4: Document app identity (FREE - no payment yet)** (15 min)
   - Dependencies: None
-  - Blocks: iOS testing and push notifications
-  - Steps: Enroll in program, create App ID, generate APNs auth key
-  - Deliverable: APNs key (keyId, teamId, p8 file)
+  - Blocks: Nothing (payment will be needed on Day 6-7 before push notifications)
+  - Steps: Document app name ("After the Tone"), bundle ID (com.kylewchu.afterthetone), note that $99/year Apple Developer Program enrollment will be needed on Day 6-7 for APNs and TestFlight
+  - Deliverable: App configuration documented
+  - **Note:** The $99 Apple Developer Program payment is intentionally delayed until Day 6-7 (right before implementing push notifications in Phase 3, Task #26). You can develop and test the entire app for free until then using Xcode and simulators.
 
 - [ ] **#5: Local development environment setup** (1 hour)
   - Dependencies: None
@@ -213,8 +214,10 @@ This breakdown organizes ~60-70 hours of work into 7 phases. Tasks are sized at 
 
 ### Push Notifications - ~3 hours
 
+**⚠️ IMPORTANT:** Before starting Task #26, enroll in the Apple Developer Program ($99/year) and generate APNs credentials (keyId, teamId, .p8 file). See Task #4 note for details.
+
 - [ ] **#26: Setup APNs client** (1.5 hours)
-  - Dependencies: APNs credentials
+  - Dependencies: APNs credentials (requires Apple Developer Program enrollment - $99/year)
   - Blocks: Push notifications
   - Steps: Initialize apn library, configure with auth key, create send function
   - Deliverable: APNs service ready
