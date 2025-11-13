@@ -525,7 +525,8 @@ If timeline needs compression:
 3. ⬜ Block calendar for 2-3 weeks (4-5 hours/day)
 4. ✅ Start Phase 1: Create Firebase project
 5. ✅ Setup MongoDB Atlas cluster
-6. ⬜ Update this roadmap as you complete phases
+6. ✅ Create AWS account and S3 bucket
+7. ⬜ Update this roadmap as you complete phases
 
 ---
 

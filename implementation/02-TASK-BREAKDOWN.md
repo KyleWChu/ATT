@@ -35,7 +35,7 @@ This breakdown organizes ~60-70 hours of work into 7 phases. Tasks are sized at 
   - Steps: Create free tier cluster, setup user, get connection string, whitelist IPs
   - Deliverable: MongoDB connection string
 
-- [ ] **#3: Create AWS account and S3 bucket** (45 min)
+- [x] **#3: Create AWS account and S3 bucket** (45 min)
   - Dependencies: None
   - Blocks: Audio upload/storage work
   - Steps: Create bucket, configure CORS for iOS, enable AES256 encryption, setup lifecycle policy (48h deletion)
