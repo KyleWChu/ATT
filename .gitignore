@@ -158,4 +158,10 @@ tmp/
 *.pem
 *.key
 secrets/
-credentials/
+
+# Firebase credentials
+backend/credentials/*.json
+!backend/credentials/README.md
+ios/Resources/GoogleService-Info.plist
+**/firebase-adminsdk-*.json
+**/*-firebase-adminsdk-*.json

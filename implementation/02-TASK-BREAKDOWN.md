@@ -23,7 +23,7 @@ This breakdown organizes ~60-70 hours of work into 7 phases. Tasks are sized at 
 
 ### Setup Tasks (Non-Coding) - ~4 hours
 
-- [ ] **#1: Create Firebase project with phone auth** (45 min)
+- [x] **#1: Create Firebase project with phone auth** (45 min)
   - Dependencies: None
   - Blocks: All authentication work (backend + iOS)
   - Steps: Create project, enable Phone Authentication, generate service account JSON, download iOS GoogleService-Info.plist
