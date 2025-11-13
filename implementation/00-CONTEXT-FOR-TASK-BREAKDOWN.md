@@ -1,6 +1,6 @@
 # Context for Task Breakdown Session
 
-**Your Mission:** Break Phase B architecture into actionable tasks for 2-3 week MVP implementation.
+**Your Mission:** Break Phase B architecture into actionable tasks for 2-3 week MVP implementation. While creating actionable tasks, also create an implementation roadmap, that is a map or a graph of how the tasks relate to one another. This roadmap will be updated as we complete tasks.
 
 ---
 
@@ -79,7 +79,6 @@
 
 1. **Detailed task list** organized by phase
 2. **Dependencies** (what blocks what)
-3. **Estimates** (rough time estimates)
 4. **Setup tasks** (Firebase, AWS, MongoDB - non-coding)
 5. **Implementation tasks** (backend + iOS)
 6. **Testing tasks** (integration + UI tests)
