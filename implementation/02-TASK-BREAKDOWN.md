@@ -29,7 +29,7 @@ This breakdown organizes ~60-70 hours of work into 7 phases. Tasks are sized at 
   - Steps: Create project, enable Phone Authentication, generate service account JSON, download iOS GoogleService-Info.plist
   - Deliverable: Firebase credentials ready
 
-- [ ] **#2: Setup MongoDB Atlas cluster** (30 min)
+- [x] **#2: Setup MongoDB Atlas cluster** (30 min)
   - Dependencies: None
   - Blocks: Backend database work
   - Steps: Create free tier cluster, setup user, get connection string, whitelist IPs
