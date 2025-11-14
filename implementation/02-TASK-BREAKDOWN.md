@@ -61,7 +61,7 @@ This breakdown organizes ~60-70 hours of work into 7 phases. Tasks are sized at 
 
 ### Project Setup - ~3 hours
 
-- [ ] **#6: Initialize TypeScript + Express project** (1.5 hours)
+- [x] **#6: Initialize TypeScript + Express project** (1.5 hours)
   - Dependencies: Local dev environment
   - Blocks: All backend work
   - Steps: Init npm, install dependencies (express, typescript, mongoose, zod, firebase-admin, aws-sdk, dotenv), setup tsconfig.json (strict mode), create src/ structure
