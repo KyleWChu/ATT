@@ -115,7 +115,7 @@ This breakdown organizes ~60-70 hours of work into 7 phases. Tasks are sized at 
   - Files: src/services/jwt.ts
   - Note: Secret rotation is post-MVP (AWS Secrets Manager), refresh tokens post-MVP
 
-- [ ] **#13: Create auth middleware** (1 hour)
+- [x] **#13: Create auth middleware** (1 hour)
   - Dependencies: JWT service
   - Blocks: Protected endpoints
   - Steps: Extract JWT from Authorization header, verify token, attach userId to request, handle errors
