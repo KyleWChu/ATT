@@ -91,7 +91,7 @@ This breakdown organizes ~60-70 hours of work into 7 phases. Tasks are sized at 
   - Deliverable: Database connection working
   - Files: src/db/connection.ts
 
-- [ ] **#10: Define Mongoose schemas** (2 hours)
+- [x] **#10: Define Mongoose schemas** (2 hours)
   - Dependencies: Mongoose connection
   - Blocks: All CRUD operations
   - Steps: Create User, Group, VoiceMessage schemas with validation, add TTL index on VoiceMessage.expiresAt, add indexes for queries
