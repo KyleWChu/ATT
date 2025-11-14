@@ -48,11 +48,12 @@ This breakdown organizes ~60-70 hours of work into 7 phases. Tasks are sized at 
   - Deliverable: App configuration documented
   - **Note:** The $99 Apple Developer Program payment is intentionally delayed until Day 6-7 (right before implementing push notifications in Phase 3, Task #26). You can develop and test the entire app for free until then using Xcode and simulators.
 
-- [ ] **#5: Local development environment setup** (1 hour)
+- [x] **#5: Local development environment setup** (1 hour)
   - Dependencies: None
   - Blocks: All coding work
   - Steps: Install Node.js 20, Xcode 15+, configure iOS simulator, install Firebase CLI
   - Deliverable: Ready dev environment
+  - **Completed:** Installed Node.js v20.19.5 (via nvm), Xcode 16.1.1, iOS Simulators, Firebase CLI 14.25.0, Watchman 2025.11.10.00, CocoaPods 1.16.2
 
 ---
 
