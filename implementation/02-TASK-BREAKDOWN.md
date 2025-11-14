@@ -122,7 +122,7 @@ This breakdown organizes ~60-70 hours of work into 7 phases. Tasks are sized at 
   - Deliverable: Auth middleware ready
   - Files: src/middleware/auth.ts
 
-- [ ] **#14: Implement POST /auth endpoint** (30 min)
+- [x] **#14: Implement POST /auth endpoint** (30 min)
   - Dependencies: Firebase SDK, JWT service, User model
   - Blocks: User authentication
   - Steps: Verify Firebase token, create/update user in DB, return JWT

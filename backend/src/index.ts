@@ -2,6 +2,7 @@ import express, { Request, Response } from 'express';
 import { config } from './config';
 import { connectToDatabase, setupConnectionListeners, closeDatabaseConnection } from './db/connection';
 import healthRouter from './routes/health';
+import authRouter from './routes/auth';
 
 // Import models to register them with Mongoose
 import './models/User';
@@ -16,6 +17,7 @@ app.use(express.urlencoded({ extended: true }));
 
 // Routes
 app.use(healthRouter);
+app.use(authRouter);
 
 // Basic route
 app.get('/', (_req: Request, res: Response) => {

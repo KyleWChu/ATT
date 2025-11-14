@@ -27,6 +27,7 @@ export interface IUser extends Document {
   userID: string;
   phoneNumber: string;
   deviceTokens: IDeviceToken[];
+  lastLoginAt: Date;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -72,6 +73,11 @@ const UserSchema = new Schema<IUser>(
         },
       },
     ],
+    lastLoginAt: {
+      type: Date,
+      required: true,
+      default: Date.now,
+    },
   },
   {
     timestamps: true, // Automatically manages createdAt and updatedAt
