@@ -100,7 +100,7 @@ This breakdown organizes ~60-70 hours of work into 7 phases. Tasks are sized at 
 
 ### Authentication - ~4 hours
 
-- [ ] **#11: Setup Firebase Admin SDK** (1 hour)
+- [x] **#11: Setup Firebase Admin SDK** (1 hour)
   - Dependencies: Firebase credentials, config
   - Blocks: Token verification
   - Steps: Initialize admin SDK, create verifyIdToken helper
