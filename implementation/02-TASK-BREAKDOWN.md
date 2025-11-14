@@ -68,7 +68,7 @@ This breakdown organizes ~60-70 hours of work into 7 phases. Tasks are sized at 
   - Deliverable: `backend/` folder with package.json and tsconfig
   - Files: package.json, tsconfig.json, src/index.ts
 
-- [ ] **#7: Setup environment variables and config** (45 min)
+- [x] **#7: Setup environment variables and config** (45 min)
   - Dependencies: Firebase, MongoDB, AWS, APNs credentials
   - Blocks: All services
   - Steps: Create .env.example, setup config loader, document all required env vars (11 total)
