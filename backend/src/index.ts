@@ -3,6 +3,11 @@ import { config } from './config';
 import { connectToDatabase, setupConnectionListeners, closeDatabaseConnection } from './db/connection';
 import healthRouter from './routes/health';
 
+// Import models to register them with Mongoose
+import './models/User';
+import './models/Group';
+import './models/VoiceMessage';
+
 const app = express();
 
 // Middleware
@@ -27,6 +32,9 @@ async function startServer() {
   try {
     // Setup MongoDB connection event listeners
     setupConnectionListeners();
+
+    // Log registered models
+    console.log('📦 Mongoose models loaded: User, Group, VoiceMessage');
 
     // Attempt to connect to MongoDB (non-blocking - server starts even if MongoDB is down)
     await connectToDatabase();

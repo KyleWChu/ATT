@@ -1,0 +1,91 @@
+import { Schema, model, Document } from 'mongoose';
+import { v4 as uuidv4 } from 'uuid';
+
+/**
+ * User Model
+ *
+ * Represents a registered user in the system.
+ * Users are identified by phone number (Firebase Auth) and assigned a UUID.
+ */
+
+/**
+ * Device Token Interface
+ * Stores push notification tokens for user's devices
+ */
+export interface IDeviceToken {
+  token: string;
+  platform: 'ios' | 'android';
+  registeredAt: Date;
+  lastUsed: Date;
+}
+
+/**
+ * User Document Interface
+ * TypeScript interface for User model
+ */
+export interface IUser extends Document {
+  userID: string;
+  phoneNumber: string;
+  deviceTokens: IDeviceToken[];
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/**
+ * User Schema Definition
+ */
+const UserSchema = new Schema<IUser>(
+  {
+    userID: {
+      type: String,
+      required: true,
+      unique: true,
+      default: () => uuidv4(),
+      immutable: true, // Cannot be changed after creation
+    },
+    phoneNumber: {
+      type: String,
+      required: true,
+      unique: true,
+      trim: true,
+    },
+    deviceTokens: [
+      {
+        token: {
+          type: String,
+          required: true,
+        },
+        platform: {
+          type: String,
+          required: true,
+          enum: ['ios', 'android'],
+        },
+        registeredAt: {
+          type: Date,
+          required: true,
+          default: Date.now,
+        },
+        lastUsed: {
+          type: Date,
+          required: true,
+          default: Date.now,
+        },
+      },
+    ],
+  },
+  {
+    timestamps: true, // Automatically manages createdAt and updatedAt
+    collection: 'users',
+  }
+);
+
+/**
+ * Indexes for efficient queries
+ */
+// userID is already unique indexed by Mongoose
+// phoneNumber is already unique indexed by Mongoose
+
+/**
+ * User Model Export
+ */
+export const User = model<IUser>('User', UserSchema);
