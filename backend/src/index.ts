@@ -1,12 +1,7 @@
 import express, { Request, Response } from 'express';
-import dotenv from 'dotenv';
-
-// Load environment variables
-dotenv.config();
+import { config } from './config';
 
 const app = express();
-const PORT = process.env.PORT || 3000;
-const NODE_ENV = process.env.NODE_ENV || 'development';
 
 // Middleware
 app.use(express.json());
@@ -17,15 +12,15 @@ app.get('/', (_req: Request, res: Response) => {
   res.json({
     message: 'ATT Voice Messaging API',
     status: 'Server is running',
-    environment: NODE_ENV,
+    environment: config.server.nodeEnv,
     timestamp: new Date().toISOString(),
   });
 });
 
 // Start server
-app.listen(PORT, () => {
-  console.log(`🚀 Server running on http://localhost:${PORT}`);
-  console.log(`📝 Environment: ${NODE_ENV}`);
+app.listen(config.server.port, () => {
+  console.log(`🚀 Server running on http://localhost:${config.server.port}`);
+  console.log(`📝 Environment: ${config.server.nodeEnv}`);
   console.log(`⏰ Started at: ${new Date().toISOString()}`);
 });
 
