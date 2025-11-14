@@ -48,9 +48,9 @@ interface AuthErrorResponse {
  * Flow:
  * 1. Validate request body (firebaseToken required)
  * 2. Verify Firebase ID token with Firebase Admin SDK
- * 3. Extract phone number from Firebase token
- * 4. Find existing user by phone OR create new user
- * 5. Update lastLoginAt timestamp
+ * 3. Extract Firebase UID and phone number from token
+ * 4. Find existing user by Firebase UID OR create new user
+ * 5. Update lastLoginAt timestamp (and phone if changed)
  * 6. Generate JWT token for our API
  * 7. Return JWT token and user data
  *
@@ -132,11 +132,13 @@ router.post('/auth', async (req: Request, res: Response<AuthSuccessResponse | Au
     }
 
     // Step 4: Find existing user OR create new user
-    let user = await User.findOne({ phoneNumber: firebaseUser.phoneNumber });
+    // Lookup by Firebase UID (primary key) to prevent phone number recycling issues
+    let user = await User.findOne({ firebaseUID: firebaseUser.uid });
 
     if (!user) {
       // New user - create account
       user = await User.create({
+        firebaseUID: firebaseUser.uid,
         phoneNumber: firebaseUser.phoneNumber,
         deviceTokens: [],
         lastLoginAt: new Date(),
@@ -145,15 +147,18 @@ router.post('/auth', async (req: Request, res: Response<AuthSuccessResponse | Au
       console.log('✅ New user created:', {
         timestamp: new Date().toISOString(),
         userID: user.userID,
+        firebaseUID: firebaseUser.uid,
       });
     } else {
-      // Existing user - update lastLoginAt
+      // Existing user - update lastLoginAt and phone number (in case it changed)
       user.lastLoginAt = new Date();
+      user.phoneNumber = firebaseUser.phoneNumber;
       await user.save();
 
       console.log('✅ User authenticated:', {
         timestamp: new Date().toISOString(),
         userID: user.userID,
+        firebaseUID: firebaseUser.uid,
       });
     }
 

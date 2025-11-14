@@ -5,7 +5,8 @@ import { v4 as uuidv4 } from 'uuid';
  * User Model
  *
  * Represents a registered user in the system.
- * Users are identified by phone number (Firebase Auth) and assigned a UUID.
+ * Users are identified by Firebase UID (primary) and phone number (secondary).
+ * Each user is also assigned an internal UUID for our API.
  */
 
 /**
@@ -25,6 +26,7 @@ export interface IDeviceToken {
  */
 export interface IUser extends Document {
   userID: string;
+  firebaseUID: string;
   phoneNumber: string;
   deviceTokens: IDeviceToken[];
   lastLoginAt: Date;
@@ -43,6 +45,12 @@ const UserSchema = new Schema<IUser>(
       unique: true,
       default: () => uuidv4(),
       immutable: true, // Cannot be changed after creation
+    },
+    firebaseUID: {
+      type: String,
+      required: true,
+      unique: true,
+      immutable: true, // Firebase UID never changes
     },
     phoneNumber: {
       type: String,
@@ -89,7 +97,8 @@ const UserSchema = new Schema<IUser>(
  * Indexes for efficient queries
  */
 // userID is already unique indexed by Mongoose
-// phoneNumber is already unique indexed by Mongoose
+// firebaseUID is already unique indexed by Mongoose (primary lookup)
+// phoneNumber is already unique indexed by Mongoose (secondary lookup)
 
 /**
  * User Model Export
