@@ -26,7 +26,6 @@ const EnvSchema = z.object({
 
   // JWT Configuration
   JWT_SECRET: z.string().min(1, 'Required for session authentication (minimum 32 characters recommended)'),
-  JWT_EXPIRATION: z.string().default('30d'),
 
   // AWS Configuration
   AWS_REGION: z.string().min(1, 'AWS region is required for S3 operations'),
@@ -86,7 +85,6 @@ function loadConfig() {
       },
       jwt: {
         secret: env.JWT_SECRET,
-        expiration: env.JWT_EXPIRATION,
       },
       aws: {
         region: env.AWS_REGION,
@@ -102,7 +100,7 @@ function loadConfig() {
         keyPath: env.APNS_KEY_PATH ? path.resolve(env.APNS_KEY_PATH) : undefined,
         production: env.APNS_PRODUCTION === 'true',
       },
-    } as const;
+    };
   } catch (error) {
     if (error instanceof z.ZodError) {
       // Format Zod validation errors with helpful messages
