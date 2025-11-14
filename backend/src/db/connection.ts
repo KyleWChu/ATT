@@ -83,7 +83,7 @@ export async function checkDatabaseHealth(timeoutMs: number = 5000): Promise<{
   responseTime?: number;
   error?: string;
 }> {
-  if (!isConnected || mongoose.connection.readyState !== 1) {
+  if (!isConnected || mongoose.connection.readyState !== 1 || !mongoose.connection.db) {
     return {
       status: 'disconnected',
       error: 'Not connected to database',
