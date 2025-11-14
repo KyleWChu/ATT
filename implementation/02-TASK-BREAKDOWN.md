@@ -107,13 +107,13 @@ This breakdown organizes ~60-70 hours of work into 7 phases. Tasks are sized at 
   - Deliverable: Firebase verification working
   - Files: src/services/firebase.ts
 
-- [ ] **#12: Implement JWT service** (1 hour)
+- [x] **#12: Implement JWT service** (1 hour)
   - Dependencies: None
   - Blocks: Auth endpoint
-  - Steps: Create JWT sign/verify functions (30-day expiration)
+  - Steps: Create JWT sign/verify functions (7-day expiration)
   - Deliverable: JWT utilities
   - Files: src/services/jwt.ts
-  - Note: Secret rotation is post-MVP (AWS Secrets Manager)
+  - Note: Secret rotation is post-MVP (AWS Secrets Manager), refresh tokens post-MVP
 
 - [ ] **#13: Create auth middleware** (1 hour)
   - Dependencies: JWT service

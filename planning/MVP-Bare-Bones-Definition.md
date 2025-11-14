@@ -36,6 +36,7 @@
 
 ❌ **Transcription** (post-MVP, but keep data model ready for it)
 ❌ **Individual message playback** (Play All only for MVP)
+❌ **JWT Refresh Tokens** (using 7-day access tokens only for MVP)
 ❌ Message seeking/scrubbing within Play All
 ❌ Playback speed control
 ❌ Waveform visualization
@@ -180,6 +181,13 @@
 - iOS already has AVAudioPlayer code for recording preview
 - Easy to add "tap to play individual message" later
 - Play All is the hero feature, individual is enhancement
+
+**JWT Refresh Tokens (Post-MVP):**
+- MVP uses 7-day access tokens (industry standard for consumer apps)
+- Post-MVP: Add refresh token system (15-min access + 30-day refresh)
+- Benefits: Better security, token revocation, shorter damage window if compromised
+- Implementation: Add refresh token storage in User model, create /auth/refresh endpoint
+- Can add later without breaking existing clients
 
 ---
 

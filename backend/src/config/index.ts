@@ -102,7 +102,7 @@ function loadConfig() {
         keyPath: env.APNS_KEY_PATH ? path.resolve(env.APNS_KEY_PATH) : undefined,
         production: env.APNS_PRODUCTION === 'true',
       },
-    } as const;
+    };
   } catch (error) {
     if (error instanceof z.ZodError) {
       // Format Zod validation errors with helpful messages
