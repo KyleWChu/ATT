@@ -136,26 +136,25 @@ router.post('/auth', async (req: Request, res: Response<AuthSuccessResponse | Au
 
     if (!user) {
       // New user - create account
-      console.log('✅ Creating new user:', {
-        timestamp: new Date().toISOString(),
-        phoneNumber: firebaseUser.phoneNumber,
-      });
-
       user = await User.create({
         phoneNumber: firebaseUser.phoneNumber,
         deviceTokens: [],
         lastLoginAt: new Date(),
       });
-    } else {
-      // Existing user - update lastLoginAt
-      console.log('✅ User login:', {
+
+      console.log('✅ New user created:', {
         timestamp: new Date().toISOString(),
         userID: user.userID,
-        phoneNumber: user.phoneNumber,
       });
-
+    } else {
+      // Existing user - update lastLoginAt
       user.lastLoginAt = new Date();
       await user.save();
+
+      console.log('✅ User authenticated:', {
+        timestamp: new Date().toISOString(),
+        userID: user.userID,
+      });
     }
 
     // Step 5: Generate JWT token
