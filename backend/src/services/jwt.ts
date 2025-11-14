@@ -2,6 +2,16 @@ import jwt from 'jsonwebtoken';
 import { config } from '../config';
 
 /**
+ * JWT Configuration Constants
+ *
+ * Business logic constants that define JWT behavior.
+ * These are constants (not env variables) because they're product decisions,
+ * not infrastructure configuration.
+ */
+const JWT_EXPIRATION = '7d'; // 7 days - industry standard for consumer apps without refresh tokens
+const JWT_ALGORITHM = 'HS256'; // HMAC with SHA-256
+
+/**
  * JWT Payload Interface
  *
  * Defines the structure of data stored in our JWT tokens.
@@ -45,11 +55,9 @@ export interface JWTPayload {
  */
 export function signToken(payload: JWTPayload): string {
   try {
-    // Note: expiresIn accepts a string like '7d' (7 days) or a number (seconds)
-    // We cast to any to work around TypeScript's strict type checking with the ms library
     const token = jwt.sign(payload, config.jwt.secret, {
-      expiresIn: config.jwt.expiration as any,
-      algorithm: 'HS256',
+      expiresIn: JWT_EXPIRATION,
+      algorithm: JWT_ALGORITHM,
     });
 
     return token;
@@ -90,7 +98,7 @@ export function signToken(payload: JWTPayload): string {
 export function verifyToken(token: string): JWTPayload {
   try {
     const decoded = jwt.verify(token, config.jwt.secret, {
-      algorithms: ['HS256'],
+      algorithms: [JWT_ALGORITHM],
     }) as JWTPayload;
 
     return decoded;
