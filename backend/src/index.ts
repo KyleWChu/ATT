@@ -1,11 +1,16 @@
 import express, { Request, Response } from 'express';
 import { config } from './config';
+import { connectToDatabase, setupConnectionListeners, closeDatabaseConnection } from './db/connection';
+import healthRouter from './routes/health';
 
 const app = express();
 
 // Middleware
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+
+// Routes
+app.use(healthRouter);
 
 // Basic route
 app.get('/', (_req: Request, res: Response) => {
@@ -17,20 +22,45 @@ app.get('/', (_req: Request, res: Response) => {
   });
 });
 
-// Start server
-app.listen(config.server.port, () => {
-  console.log(`🚀 Server running on http://localhost:${config.server.port}`);
-  console.log(`📝 Environment: ${config.server.nodeEnv}`);
-  console.log(`⏰ Started at: ${new Date().toISOString()}`);
-});
+// Initialize server
+async function startServer() {
+  try {
+    // Setup MongoDB connection event listeners
+    setupConnectionListeners();
+
+    // Attempt to connect to MongoDB (non-blocking - server starts even if MongoDB is down)
+    await connectToDatabase();
+
+    // Start HTTP server
+    app.listen(config.server.port, () => {
+      console.log(`🚀 Server running on http://localhost:${config.server.port}`);
+      console.log(`📝 Environment: ${config.server.nodeEnv}`);
+      console.log(`⏰ Started at: ${new Date().toISOString()}`);
+      console.log(`🏥 Health check: http://localhost:${config.server.port}/health`);
+    });
+  } catch (error) {
+    console.error('❌ Failed to start server:', error);
+    process.exit(1);
+  }
+}
 
 // Handle graceful shutdown
-process.on('SIGTERM', () => {
-  console.log('SIGTERM signal received: closing HTTP server');
-  process.exit(0);
-});
+async function gracefulShutdown(signal: string) {
+  console.log(`\n${signal} signal received: closing HTTP server`);
 
-process.on('SIGINT', () => {
-  console.log('SIGINT signal received: closing HTTP server');
-  process.exit(0);
-});
+  try {
+    // Close database connection
+    await closeDatabaseConnection();
+    console.log('✅ Graceful shutdown complete');
+    process.exit(0);
+  } catch (error) {
+    console.error('❌ Error during shutdown:', error);
+    process.exit(1);
+  }
+}
+
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+process.on('SIGINT', () => gracefulShutdown('SIGINT'));
+
+// Start the server
+startServer();

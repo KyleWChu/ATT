@@ -75,7 +75,7 @@ This breakdown organizes ~60-70 hours of work into 7 phases. Tasks are sized at 
   - Deliverable: Config system ready
   - Files: .env.example, src/config/index.ts
 
-- [ ] **#8: Create health check endpoint** (45 min)
+- [x] **#8: Create health check endpoint** (45 min)
   - Dependencies: Express setup
   - Blocks: Docker health checks
   - Steps: Implement GET /health with MongoDB ping, test locally
@@ -84,7 +84,7 @@ This breakdown organizes ~60-70 hours of work into 7 phases. Tasks are sized at 
 
 ### Database Layer - ~3 hours
 
-- [ ] **#9: Setup Mongoose connection** (1 hour)
+- [x] **#9: Setup Mongoose connection** (1 hour)
   - Dependencies: MongoDB Atlas, config system
   - Blocks: All database operations
   - Steps: Create connection manager, error handling, connection pooling config
