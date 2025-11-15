@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { authMiddleware } from '../middleware/auth';
 import { Group } from '../models/Group';
 import { User } from '../models/User';
+// Import type declarations to ensure TypeScript recognizes extended Request type
+import '../types/express';
 
 const router = Router();
 
