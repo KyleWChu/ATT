@@ -1,7 +1,6 @@
+/// <reference path="../types/express.d.ts" />
 import { Request, Response, NextFunction } from 'express';
 import { verifyToken } from '../services/jwt';
-// Import type declarations to ensure TypeScript recognizes extended Request type
-import '../types/express';
 
 /**
  * Auth Middleware Error Response
