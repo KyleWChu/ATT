@@ -199,6 +199,7 @@ This breakdown organizes ~60-70 hours of work into 7 phases. Tasks are sized at 
   - Steps: Find messages by groupID, populate sender details, sort by timestamp, return array
   - Deliverable: List messages endpoint
   - Files: src/routes/messages.ts
+  - **Enhancement**: Consider adding `lastMessageTimestamp` field to GET /groups response
 
 - [ ] **#24: Implement GET /groups/:groupId/unheard (Play All)** (1 hour)
   - Dependencies: VoiceMessage model, auth middleware
@@ -206,6 +207,7 @@ This breakdown organizes ~60-70 hours of work into 7 phases. Tasks are sized at 
   - Steps: Find messages not in user's playedBy[], exclude expired, sort chronologically, return array
   - Deliverable: Play All endpoint
   - Files: src/routes/messages.ts
+  - **Enhancement**: Consider adding `unheardCount` field to GET /groups response
 
 - [ ] **#25: Implement PUT /messages/:id/played** (30 min)
   - Dependencies: VoiceMessage model, auth middleware
