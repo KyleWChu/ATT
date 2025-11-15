@@ -101,6 +101,7 @@ Server will start at `http://localhost:3000` with hot-reloading enabled.
 | `npm run lint:fix` | Auto-fix ESLint issues |
 | `npm run format` | Format code with Prettier |
 | `npm run type-check` | Check TypeScript types without emitting files |
+| `npm run seed-test-data` | **DEV ONLY:** Create test users (see Testing section below) |
 
 ## Development Workflow
 
@@ -166,6 +167,32 @@ See `tsconfig.json` for full configuration.
 | `JWT_EXPIRATION` | No | `30d` | JWT token expiration |
 
 See `.env.example` for complete list.
+
+## Testing
+
+### Local Development Testing
+
+**Why we created test users:**
+Firebase phone authentication requires billing to be enabled (even for the free tier). To enable rapid local testing without Firebase billing, we created a development-only bypass system.
+
+**Quick Start:**
+```bash
+# 1. Seed test users (creates 3 users in MongoDB)
+npm run seed-test-data
+
+# 2. Start server
+npm run dev
+
+# 3. Test with curl using test tokens
+curl -X POST http://localhost:3000/groups \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer test-user-1" \
+  -d '{"name": "Test Group", "memberPhoneNumbers": ["+0987654321"]}'
+```
+
+**Security:** Test token bypass only works when `NODE_ENV=development` and is automatically disabled in production.
+
+**Full testing guide:** See [TESTING.md](./TESTING.md) for complete documentation, test users, and example requests.
 
 ## API Endpoints
 

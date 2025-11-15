@@ -135,7 +135,7 @@ This breakdown organizes ~60-70 hours of work into 7 phases. Tasks are sized at 
 
 ### Groups API - ~4 hours
 
-- [ ] **#15: Implement POST /groups** (1 hour)
+- [x] **#15: Implement POST /groups** (1 hour)
   - Dependencies: Auth middleware, Group model
   - Blocks: Group creation
   - Steps: Validate request (name, member phone numbers), create group, return group object
