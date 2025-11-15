@@ -1,6 +1,7 @@
 /// <reference path="../types/express.d.ts" />
 import { Request, Response, NextFunction } from 'express';
 import { verifyToken } from '../services/jwt';
+import { config } from '../config';
 
 /**
  * Auth Middleware Error Response
@@ -40,6 +41,11 @@ interface AuthErrorResponse {
  * - Error messages are intentionally generic to avoid leaking implementation details
  * - Failures are logged server-side (CloudWatch) with timestamps for debugging
  * - Tokens are NEVER logged to prevent credential exposure
+ *
+ * Development Testing:
+ * - In development mode only, accepts test tokens "test-user-1", "test-user-2", "test-user-3"
+ * - These map to test users created by the seed script (scripts/seed-test-data.ts)
+ * - IMPORTANT: This bypass is automatically disabled in production (NODE_ENV !== 'development')
  *
  * @example
  * ```typescript
@@ -94,6 +100,25 @@ export async function authMiddleware(
     }
 
     const token = parts[1];
+
+    // ⚠️ DEVELOPMENT ONLY: Test token bypass
+    // This allows testing without Firebase authentication
+    // CRITICAL: Only works when NODE_ENV=development
+    if (config.server.nodeEnv === 'development' && token.startsWith('test-user-')) {
+      const testUserMap: Record<string, string> = {
+        'test-user-1': 'test-user-id-1',
+        'test-user-2': 'test-user-id-2',
+        'test-user-3': 'test-user-id-3',
+      };
+
+      const userId = testUserMap[token];
+      if (userId) {
+        console.log('🧪 DEV MODE: Using test user:', { userId, testToken: token });
+        req.userId = userId;
+        next();
+        return;
+      }
+    }
 
     // Verify JWT token and extract payload
     const payload = verifyToken(token);
