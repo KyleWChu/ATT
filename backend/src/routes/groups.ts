@@ -2,7 +2,7 @@
 import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import { authMiddleware } from '../middleware/auth';
-import { Group } from '../models/Group';
+import { Group, IGroupMember } from '../models/Group';
 import { User } from '../models/User';
 
 const router = Router();
@@ -568,6 +568,467 @@ router.get(
       res.status(500).json({
         error: 'InternalServerError',
         message: 'Failed to retrieve group. Please try again.',
+      });
+    }
+  }
+);
+
+/**
+ * Request Body Schema for PUT /groups/:id/members
+ *
+ * Validates request to add members to an existing group.
+ */
+const UpdateMembersSchema = z.object({
+  phoneNumbers: z
+    .array(z.string())
+    .min(1, 'At least one phone number is required')
+    .max(50, 'Maximum 50 phone numbers allowed per request'),
+});
+
+/**
+ * Success Response Interface for PUT /groups/:id/members
+ *
+ * Returns the updated group with all members (including newly added).
+ */
+interface UpdateMembersSuccessResponse {
+  groupID: string;
+  name: string;
+  createdBy: string;
+  members: Array<{
+    userID: string;
+    phoneNumber: string;
+    joinedAt: string;
+  }>;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/**
+ * PUT /groups/:id/members
+ *
+ * Adds new members to an existing group by phone number.
+ * Only existing group members can add new members.
+ * All phone numbers must be registered users (all-or-nothing validation).
+ * Adding already-existing members is idempotent (no error, no duplicate).
+ *
+ * Flow:
+ * 1. Validate request body (phoneNumbers array)
+ * 2. Find group by ID and verify it exists
+ * 3. Verify requesting user is a member of the group
+ * 4. Look up all phone numbers in User collection
+ * 5. Return 404 if any phone numbers are not registered
+ * 6. Filter out users who are already members (idempotent)
+ * 7. Add new members with current timestamp
+ * 8. Save group and return updated group with populated member details
+ *
+ * Request Body:
+ * ```json
+ * {
+ *   "phoneNumbers": ["+1234567890", "+9876543210"]
+ * }
+ * ```
+ *
+ * Success Response (200):
+ * ```json
+ * {
+ *   "groupID": "uuid",
+ *   "name": "My Group",
+ *   "createdBy": "creator-user-id",
+ *   "members": [
+ *     {
+ *       "userID": "uuid",
+ *       "phoneNumber": "+1234567890",
+ *       "joinedAt": "2025-11-15T..."
+ *     }
+ *   ],
+ *   "createdAt": "2025-11-15T...",
+ *   "updatedAt": "2025-11-15T..."
+ * }
+ * ```
+ *
+ * Error Responses:
+ * - 400 Bad Request: Invalid request body
+ * - 404 Not Found: Group doesn't exist OR user not a member OR unregistered phone numbers
+ * - 500 Internal Server Error: Database error
+ *
+ * Security:
+ * - Requires valid JWT token (authMiddleware)
+ * - Only group members can add new members
+ * - All phone numbers must be registered users
+ * - Returns 404 for unauthorized access (privacy-first design)
+ */
+router.put(
+  '/groups/:id/members',
+  authMiddleware,
+  async (req: Request, res: Response<UpdateMembersSuccessResponse | GroupErrorResponse>) => {
+    try {
+      const userId = req.userId!; // Guaranteed by authMiddleware
+      const { id: groupID } = req.params;
+
+      // Step 1: Validate request body with Zod
+      const parseResult = UpdateMembersSchema.safeParse(req.body);
+
+      if (!parseResult.success) {
+        const firstError = parseResult.error.errors[0];
+        console.error('❌ Update members validation failed:', {
+          timestamp: new Date().toISOString(),
+          userId,
+          groupID,
+          error: firstError,
+        });
+
+        res.status(400).json({
+          error: 'BadRequest',
+          message: firstError.message,
+        });
+        return;
+      }
+
+      const { phoneNumbers } = parseResult.data;
+
+      // Step 2: Find group by groupID
+      const group = await Group.findOne({ groupID });
+
+      if (!group) {
+        console.error('❌ Update members failed: Group not found', {
+          timestamp: new Date().toISOString(),
+          userId,
+          groupID,
+        });
+
+        res.status(404).json({
+          error: 'NotFound',
+          message: 'Group not found',
+        });
+        return;
+      }
+
+      // Step 3: Verify requesting user is a member of the group
+      const isMember = group.members.some((member) => member.userID === userId);
+
+      if (!isMember) {
+        console.error('❌ Update members failed: User is not a member', {
+          timestamp: new Date().toISOString(),
+          userId,
+          groupID,
+        });
+
+        // Return 404 instead of 403 to avoid leaking group existence
+        res.status(404).json({
+          error: 'NotFound',
+          message: 'Group not found',
+        });
+        return;
+      }
+
+      // Step 4: Remove duplicate phone numbers (case-insensitive)
+      const uniquePhoneNumbers = [...new Set(phoneNumbers.map((p) => p.trim()))];
+
+      // Step 5: Look up all phone numbers in User collection
+      const users = await User.find({
+        phoneNumber: { $in: uniquePhoneNumbers },
+      }).select('userID phoneNumber');
+
+      // Step 6: Check if all phone numbers are registered
+      const foundPhoneNumbers = new Set(users.map((u: UserSelectType) => u.phoneNumber));
+      const unregisteredPhoneNumbers = uniquePhoneNumbers.filter(
+        (phone) => !foundPhoneNumbers.has(phone)
+      );
+
+      if (unregisteredPhoneNumbers.length > 0) {
+        console.error('❌ Update members failed: Unregistered phone numbers', {
+          timestamp: new Date().toISOString(),
+          userId,
+          groupID,
+          unregisteredPhoneNumbers,
+        });
+
+        res.status(404).json({
+          error: 'NotFound',
+          message: `The following phone numbers are not registered: ${unregisteredPhoneNumbers.join(', ')}. Ask them to sign up first.`,
+          unregisteredPhoneNumbers,
+        });
+        return;
+      }
+
+      // Step 7: Filter out users who are already members (idempotent)
+      const existingMemberIds = new Set(group.members.map((m: IGroupMember) => m.userID));
+      const newUsers = users.filter((u: UserSelectType) => !existingMemberIds.has(u.userID));
+
+      // If no new users to add, return early with current group state
+      if (newUsers.length === 0) {
+        console.log('✅ Update members: No new members to add (all already members)', {
+          timestamp: new Date().toISOString(),
+          userId,
+          groupID,
+        });
+
+        // Build response with current members (populated)
+        const allMemberIds = group.members.map((m: IGroupMember) => m.userID);
+        const allUsers = await User.find({
+          userID: { $in: allMemberIds },
+        }).select('userID phoneNumber');
+
+        const userMap = new Map<string, string>();
+        allUsers.forEach((user: UserSelectType) => {
+          userMap.set(user.userID, user.phoneNumber);
+        });
+
+        const response: UpdateMembersSuccessResponse = {
+          groupID: group.groupID,
+          name: group.name,
+          createdBy: group.createdBy,
+          members: group.members.map((member: IGroupMember) => ({
+            userID: member.userID,
+            phoneNumber: userMap.get(member.userID) || 'Unknown',
+            joinedAt: member.joinedAt.toISOString(),
+          })),
+          createdAt: group.createdAt.toISOString(),
+          updatedAt: group.updatedAt.toISOString(),
+        };
+
+        res.status(200).json(response);
+        return;
+      }
+
+      // Step 8: Add new members with current timestamp
+      const now = new Date();
+      const newMembers = newUsers.map((user: UserSelectType) => ({
+        userID: user.userID,
+        joinedAt: now,
+      }));
+
+      group.members.push(...newMembers);
+
+      // Step 9: Save updated group
+      await group.save();
+
+      console.log('✅ Members added to group:', {
+        timestamp: new Date().toISOString(),
+        userId,
+        groupID: group.groupID,
+        newMembersCount: newMembers.length,
+        totalMembersCount: group.members.length,
+      });
+
+      // Step 10: Build response with populated member details (all members)
+      const allMemberIds = group.members.map((m: IGroupMember) => m.userID);
+      const allUsers = await User.find({
+        userID: { $in: allMemberIds },
+      }).select('userID phoneNumber');
+
+      const userMap = new Map<string, string>();
+      allUsers.forEach((user: UserSelectType) => {
+        userMap.set(user.userID, user.phoneNumber);
+      });
+
+      const response: UpdateMembersSuccessResponse = {
+        groupID: group.groupID,
+        name: group.name,
+        createdBy: group.createdBy,
+        members: group.members.map((member: IGroupMember) => ({
+          userID: member.userID,
+          phoneNumber: userMap.get(member.userID) || 'Unknown',
+          joinedAt: member.joinedAt.toISOString(),
+        })),
+        createdAt: group.createdAt.toISOString(),
+        updatedAt: group.updatedAt.toISOString(),
+      };
+
+      res.status(200).json(response);
+    } catch (error) {
+      // Catch any unexpected errors
+      console.error('❌ Update members error:', {
+        timestamp: new Date().toISOString(),
+        userId: req.userId,
+        groupID: req.params.id,
+        error: error instanceof Error ? error.message : 'Unknown error',
+        stack: error instanceof Error ? error.stack : undefined,
+      });
+
+      res.status(500).json({
+        error: 'InternalServerError',
+        message: 'Failed to update group members. Please try again.',
+      });
+    }
+  }
+);
+
+/**
+ * Success Response Interface for DELETE /groups/:id/members/:userId
+ *
+ * Returns a success message with the removed user ID or group deletion confirmation.
+ */
+interface RemoveMemberSuccessResponse {
+  message: string;
+  userId?: string;
+  groupId?: string;
+}
+
+/**
+ * DELETE /groups/:id/members/:userId
+ *
+ * Removes a member from a group.
+ * Any group member can remove any other member (including themselves).
+ * If the last member is removed, the entire group is deleted.
+ *
+ * Flow:
+ * 1. Extract groupID and userID from URL parameters
+ * 2. Find group by ID and verify it exists
+ * 3. Verify requesting user is a member of the group
+ * 4. Check if the user to remove is actually a member
+ * 5. Remove the member from the members array
+ * 6. If members array is now empty → delete the entire group
+ * 7. Otherwise save the updated group
+ * 8. Return success message
+ *
+ * URL Parameters:
+ * - id: The groupID (UUID)
+ * - userId: The userID to remove from the group
+ *
+ * Success Response (200):
+ * ```json
+ * {
+ *   "message": "Member removed successfully",
+ *   "userId": "user-id-123"
+ * }
+ * ```
+ *
+ * OR if last member removed:
+ * ```json
+ * {
+ *   "message": "Group deleted (last member removed)",
+ *   "groupId": "group-id-123"
+ * }
+ * ```
+ *
+ * Error Responses:
+ * - 404 Not Found: Group doesn't exist OR requesting user not a member OR user to remove not found
+ * - 500 Internal Server Error: Database error
+ *
+ * Security:
+ * - Requires valid JWT token (authMiddleware)
+ * - Only group members can remove members
+ * - Any member can remove any member (including themselves)
+ * - Returns 404 for unauthorized access (privacy-first design)
+ *
+ * Special Cases:
+ * - Removing last member deletes the entire group
+ * - Removing yourself (self-removal) is allowed
+ * - Group creator has no special privileges
+ */
+router.delete(
+  '/groups/:id/members/:userId',
+  authMiddleware,
+  async (req: Request, res: Response<RemoveMemberSuccessResponse | GroupErrorResponse>) => {
+    try {
+      const requestingUserId = req.userId!; // Guaranteed by authMiddleware
+      const { id: groupID, userId: userIdToRemove } = req.params;
+
+      // Step 1: Find group by groupID
+      const group = await Group.findOne({ groupID });
+
+      if (!group) {
+        console.error('❌ Remove member failed: Group not found', {
+          timestamp: new Date().toISOString(),
+          requestingUserId,
+          groupID,
+        });
+
+        res.status(404).json({
+          error: 'NotFound',
+          message: 'Group not found',
+        });
+        return;
+      }
+
+      // Step 2: Verify requesting user is a member of the group
+      const isMember = group.members.some((member: IGroupMember) => member.userID === requestingUserId);
+
+      if (!isMember) {
+        console.error('❌ Remove member failed: Requesting user is not a member', {
+          timestamp: new Date().toISOString(),
+          requestingUserId,
+          groupID,
+        });
+
+        // Return 404 instead of 403 to avoid leaking group existence
+        res.status(404).json({
+          error: 'NotFound',
+          message: 'Group not found',
+        });
+        return;
+      }
+
+      // Step 3: Check if the user to remove is actually a member
+      const memberIndex = group.members.findIndex((member: IGroupMember) => member.userID === userIdToRemove);
+
+      if (memberIndex === -1) {
+        console.error('❌ Remove member failed: User to remove is not a member', {
+          timestamp: new Date().toISOString(),
+          requestingUserId,
+          groupID,
+          userIdToRemove,
+        });
+
+        res.status(404).json({
+          error: 'NotFound',
+          message: 'User is not a member of this group',
+        });
+        return;
+      }
+
+      // Step 4: Remove the member from the array
+      group.members.splice(memberIndex, 1);
+
+      // Step 5: Check if this was the last member
+      if (group.members.length === 0) {
+        // Delete the entire group
+        await Group.deleteOne({ groupID });
+
+        console.log('✅ Group deleted (last member removed):', {
+          timestamp: new Date().toISOString(),
+          requestingUserId,
+          groupID,
+          removedUserId: userIdToRemove,
+        });
+
+        res.status(200).json({
+          message: 'Group deleted (last member removed)',
+          groupId: groupID,
+        });
+        return;
+      }
+
+      // Step 6: Save the updated group
+      await group.save();
+
+      console.log('✅ Member removed from group:', {
+        timestamp: new Date().toISOString(),
+        requestingUserId,
+        groupID,
+        removedUserId: userIdToRemove,
+        remainingMembersCount: group.members.length,
+      });
+
+      res.status(200).json({
+        message: 'Member removed successfully',
+        userId: userIdToRemove,
+      });
+    } catch (error) {
+      // Catch any unexpected errors
+      console.error('❌ Remove member error:', {
+        timestamp: new Date().toISOString(),
+        requestingUserId: req.userId,
+        groupID: req.params.id,
+        userIdToRemove: req.params.userId,
+        error: error instanceof Error ? error.message : 'Unknown error',
+        stack: error instanceof Error ? error.stack : undefined,
+      });
+
+      res.status(500).json({
+        error: 'InternalServerError',
+        message: 'Failed to remove member. Please try again.',
       });
     }
   }
