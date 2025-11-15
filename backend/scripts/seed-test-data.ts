@@ -61,7 +61,7 @@ async function seedTestData() {
     console.log('🗄️  Connecting to MongoDB...');
 
     // Connect to MongoDB
-    await mongoose.connect(config.db.uri);
+    await mongoose.connect(config.mongodb.uri);
     console.log('✅ Connected to MongoDB');
 
     // Clear existing test users (if any)
