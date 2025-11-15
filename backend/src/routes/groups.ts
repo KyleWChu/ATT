@@ -407,4 +407,170 @@ router.get(
   }
 );
 
+/**
+ * Success Response Interface for GET /groups/:id
+ *
+ * Returns a single group with populated member details.
+ */
+interface GetGroupByIdSuccessResponse {
+  groupID: string;
+  name: string;
+  createdBy: string;
+  members: Array<{
+    userID: string;
+    phoneNumber: string;
+  }>;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/**
+ * GET /groups/:id
+ *
+ * Returns a single group by ID, only if the authenticated user is a member.
+ * Member details (phone numbers) are populated.
+ *
+ * Flow:
+ * 1. Extract groupID from URL parameter
+ * 2. Find group by groupID in database
+ * 3. Verify group exists AND user is a member (return 404 for both cases)
+ * 4. Batch fetch member phone numbers
+ * 5. Return group with populated member details
+ *
+ * URL Parameter:
+ * - id: The groupID (UUID) of the group to retrieve
+ *
+ * Success Response (200):
+ * ```json
+ * {
+ *   "groupID": "uuid",
+ *   "name": "My Group",
+ *   "createdBy": "creator-user-id",
+ *   "members": [
+ *     {
+ *       "userID": "uuid",
+ *       "phoneNumber": "+1234567890"
+ *     }
+ *   ],
+ *   "createdAt": "2025-11-15T...",
+ *   "updatedAt": "2025-11-15T..."
+ * }
+ * ```
+ *
+ * Error Responses:
+ * - 401 Unauthorized: Invalid or missing JWT token (handled by authMiddleware)
+ * - 404 Not Found: Group does not exist OR user is not a member
+ * - 500 Internal Server Error: Database error
+ *
+ * Security:
+ * - Requires valid JWT token (authMiddleware)
+ * - Only returns group if user is a member
+ * - Returns 404 for both non-existent groups and unauthorized access (privacy-first design)
+ * - Phone numbers are only visible to group members
+ *
+ * Performance:
+ * - Uses indexed query on groupID for fast lookup
+ * - Efficient batch lookup of user phone numbers
+ *
+ * Privacy Design:
+ * - Returns 404 instead of 403 to avoid leaking group existence
+ * - Users cannot determine if a group exists unless they are a member
+ */
+router.get(
+  '/groups/:id',
+  authMiddleware,
+  async (req: Request, res: Response<GetGroupByIdSuccessResponse | GroupErrorResponse>) => {
+    try {
+      const userId = req.userId!; // Guaranteed by authMiddleware
+      const { id: groupID } = req.params;
+
+      // Step 1: Find group by groupID
+      const group = await Group.findOne({ groupID });
+
+      // Step 2: Check if group exists
+      if (!group) {
+        console.error('❌ Get group by ID failed: Group not found', {
+          timestamp: new Date().toISOString(),
+          userId,
+          groupID,
+        });
+
+        res.status(404).json({
+          error: 'NotFound',
+          message: 'Group not found',
+        });
+        return;
+      }
+
+      // Step 3: Verify user is a member of the group
+      const isMember = group.members.some((member) => member.userID === userId);
+
+      if (!isMember) {
+        console.error('❌ Get group by ID failed: User is not a member', {
+          timestamp: new Date().toISOString(),
+          userId,
+          groupID,
+        });
+
+        // Return 404 instead of 403 to avoid leaking group existence
+        res.status(404).json({
+          error: 'NotFound',
+          message: 'Group not found',
+        });
+        return;
+      }
+
+      // Step 4: Collect all member userIDs
+      const memberUserIds = group.members.map((member) => member.userID);
+
+      // Step 5: Batch fetch all user details (userID + phoneNumber)
+      const users = await User.find({
+        userID: { $in: memberUserIds },
+      }).select('userID phoneNumber');
+
+      // Step 6: Create a map for fast lookup (userID -> phoneNumber)
+      const userMap = new Map<string, string>();
+      users.forEach((user: UserSelectType) => {
+        userMap.set(user.userID, user.phoneNumber);
+      });
+
+      // Step 7: Build response with populated member details
+      const response: GetGroupByIdSuccessResponse = {
+        groupID: group.groupID,
+        name: group.name,
+        createdBy: group.createdBy,
+        members: group.members.map((member) => ({
+          userID: member.userID,
+          phoneNumber: userMap.get(member.userID) || 'Unknown', // Fallback for data integrity issues
+        })),
+        createdAt: group.createdAt.toISOString(),
+        updatedAt: group.updatedAt.toISOString(),
+      };
+
+      console.log('✅ Group retrieved:', {
+        timestamp: new Date().toISOString(),
+        userId,
+        groupID: group.groupID,
+        memberCount: group.members.length,
+      });
+
+      res.status(200).json(response);
+    } catch (error) {
+      // Catch any unexpected errors
+      console.error('❌ Get group by ID error:', {
+        timestamp: new Date().toISOString(),
+        userId: req.userId,
+        groupID: req.params.id,
+        error: error instanceof Error ? error.message : 'Unknown error',
+        stack: error instanceof Error ? error.stack : undefined,
+      });
+
+      res.status(500).json({
+        error: 'InternalServerError',
+        message: 'Failed to retrieve group. Please try again.',
+      });
+    }
+  }
+);
+
 export default router;

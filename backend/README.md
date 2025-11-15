@@ -73,6 +73,22 @@ NODE_ENV=development
 PORT=3000
 ```
 
+**Database Setup (Development vs Production):**
+
+This project uses separate databases for development and production:
+
+- **Development** (current setup): Your `.env` file points to a development database
+  - Contains test users (created by `npm run seed-test-data`)
+  - Safe for creating/deleting test data
+  - Example: `att-voice-messaging` or `att-dev`
+
+- **Production** (future deployment): When ready to deploy, create a new database
+  - Update production environment variables to use a different database name
+  - Example: `att-production` or `att-prod`
+  - Keep completely separate from development data
+
+This separation ensures test data never pollutes production, and you can safely experiment during development.
+
 ### 3. Add Firebase Service Account
 
 Place your Firebase service account JSON file in `credentials/`:
