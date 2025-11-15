@@ -142,7 +142,7 @@ This breakdown organizes ~60-70 hours of work into 7 phases. Tasks are sized at 
   - Deliverable: Create group endpoint
   - Files: src/routes/groups.ts
 
-- [ ] **#16: Implement GET /groups** (45 min)
+- [x] **#16: Implement GET /groups** (45 min)
   - Dependencies: Auth middleware, Group model
   - Blocks: Group list UI
   - Steps: Find groups where user is member, populate member details, return array
