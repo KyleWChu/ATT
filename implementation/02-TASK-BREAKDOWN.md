@@ -186,14 +186,14 @@ This breakdown organizes ~60-70 hours of work into 7 phases. Tasks are sized at 
   - Deliverable: Upload URL endpoint
   - Files: src/routes/messages.ts
 
-- [ ] **#22: Implement POST /messages** (1.5 hours)
+- [x] **#22: Implement POST /messages** (1.5 hours)
   - Dependencies: VoiceMessage model, Group model, S3 key validation
   - Blocks: Message creation
   - Steps: Validate S3 key exists, create message record, set expiresAt (48h), trigger push notifications
   - Deliverable: Create message endpoint
   - Files: src/routes/messages.ts
 
-- [ ] **#23: Implement GET /groups/:groupId/messages** (45 min)
+- [x] **#23: Implement GET /groups/:groupId/messages** (45 min)
   - Dependencies: VoiceMessage model, auth middleware
   - Blocks: Message list UI
   - Steps: Find messages by groupID, populate sender details, sort by timestamp, return array
@@ -201,7 +201,7 @@ This breakdown organizes ~60-70 hours of work into 7 phases. Tasks are sized at 
   - Files: src/routes/messages.ts
   - **Enhancement**: Consider adding `lastMessageTimestamp` field to GET /groups response
 
-- [ ] **#24: Implement GET /groups/:groupId/unheard (Play All)** (1 hour)
+- [x] **#24: Implement GET /groups/:groupId/unheard (Play All)** (1 hour)
   - Dependencies: VoiceMessage model, auth middleware
   - Blocks: Play All feature
   - Steps: Find messages not in user's playedBy[], exclude expired, sort chronologically, return array
@@ -209,7 +209,7 @@ This breakdown organizes ~60-70 hours of work into 7 phases. Tasks are sized at 
   - Files: src/routes/messages.ts
   - **Enhancement**: Consider adding `unheardCount` field to GET /groups response
 
-- [ ] **#25: Implement PUT /messages/:id/played** (30 min)
+- [x] **#25: Implement PUT /messages/:id/played** (30 min)
   - Dependencies: VoiceMessage model, auth middleware
   - Blocks: Mark as played
   - Steps: Add userId to playedBy[] array (if not exists), return success
