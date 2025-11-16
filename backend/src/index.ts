@@ -4,6 +4,7 @@ import { connectToDatabase, setupConnectionListeners, closeDatabaseConnection } 
 import healthRouter from './routes/health';
 import authRouter from './routes/auth';
 import groupsRouter from './routes/groups';
+import messagesRouter from './routes/messages';
 
 // Import models to register them with Mongoose
 import './models/User';
@@ -20,6 +21,7 @@ app.use(express.urlencoded({ extended: true }));
 app.use(healthRouter);
 app.use(authRouter);
 app.use(groupsRouter);
+app.use(messagesRouter);
 
 // Basic route
 app.get('/', (_req: Request, res: Response) => {

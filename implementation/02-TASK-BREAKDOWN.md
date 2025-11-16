@@ -179,7 +179,7 @@ This breakdown organizes ~60-70 hours of work into 7 phases. Tasks are sized at 
   - Deliverable: S3 service ready
   - Files: src/services/s3.ts
 
-- [ ] **#21: Implement POST /messages/upload** (45 min)
+- [x] **#21: Implement POST /messages/upload** (45 min)
   - Dependencies: S3 service, auth middleware
   - Blocks: Audio upload flow
   - Steps: Generate unique key, return presigned URL for PUT
