@@ -156,14 +156,14 @@ This breakdown organizes ~60-70 hours of work into 7 phases. Tasks are sized at 
   - Deliverable: Get group endpoint
   - Files: src/routes/groups.ts
 
-- [ ] **#18: Implement PUT /groups/:id/members** (1 hour)
+- [x] **#18: Implement PUT /groups/:id/members** (1 hour)
   - Dependencies: Auth middleware, Group model
   - Blocks: Add/remove members
   - Steps: Verify user is member, add/remove members by phone, handle non-existent users
   - Deliverable: Update members endpoint
   - Files: src/routes/groups.ts
 
-- [ ] **#19: Implement DELETE /groups/:id/members/:userId** (30 min)
+- [x] **#19: Implement DELETE /groups/:id/members/:userId** (30 min)
   - Dependencies: Auth middleware, Group model
   - Blocks: Leave group feature
   - Steps: Remove user from members array, handle last member (delete group)
