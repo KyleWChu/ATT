@@ -40,7 +40,7 @@ async function testS3Service() {
     console.log('⏳ Generating presigned PUT URL (15-min expiry)...');
     const putUrl = await generatePresignedPutUrl(key);
     console.log('✅ Presigned PUT URL generated:');
-    console.log(`   ${putUrl.substring(0, 100)}...`);
+    console.log(`   ${putUrl}`);
     console.log(`   Length: ${putUrl.length} characters`);
     console.log(`   Expires in: 15 minutes`);
 
@@ -50,7 +50,7 @@ async function testS3Service() {
     console.log('⏳ Generating presigned GET URL (60-min expiry)...');
     const getUrl = await generatePresignedGetUrl(key);
     console.log('✅ Presigned GET URL generated:');
-    console.log(`   ${getUrl.substring(0, 100)}...`);
+    console.log(`   ${getUrl}`);
     console.log(`   Length: ${getUrl.length} characters`);
     console.log(`   Expires in: 60 minutes`);
 
