@@ -172,7 +172,7 @@ This breakdown organizes ~60-70 hours of work into 7 phases. Tasks are sized at 
 
 ### Messages & Audio - ~5 hours
 
-- [ ] **#20: Setup S3 client and presigned URL service** (1.5 hours)
+- [x] **#20: Setup S3 client and presigned URL service** (1.5 hours)
   - Dependencies: AWS credentials, S3 bucket
   - Blocks: Audio upload
   - Steps: Initialize S3 client, create presigned URL generator (15-min expiry), test upload

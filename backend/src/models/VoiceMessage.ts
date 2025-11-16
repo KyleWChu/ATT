@@ -27,7 +27,7 @@ export interface IVoiceMessage extends Document {
   messageID: string;
   groupID: string; // Reference to Group.groupID
   senderID: string; // Reference to User.userID
-  audioURL: string; // Full S3 URL
+  audioKey: string; // S3 key (e.g., audio/{groupID}/{messageID}.m4a)
   duration: number; // Duration in seconds
   timestamp: Date; // When message was created
   expiresAt: Date; // When message should be deleted (timestamp + 48 hours)
@@ -58,7 +58,7 @@ const VoiceMessageSchema = new Schema<IVoiceMessage>(
       required: true,
       // Reference to User.userID (not _id)
     },
-    audioURL: {
+    audioKey: {
       type: String,
       required: true,
     },

@@ -12,22 +12,25 @@ resource "aws_iam_user" "backend_s3_user" {
   }
 }
 
-# IAM Policy - least privilege access to voice messages bucket only
+# IAM Policy - least privilege access to voice messages buckets (dev and prod)
 resource "aws_iam_policy" "backend_s3_policy" {
   name        = "${var.iam_user_name}-policy"
-  description = "Allow backend to manage voice messages in S3 bucket"
+  description = "Allow backend to manage voice messages in S3 buckets (dev and prod)"
 
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
       {
-        Sid    = "ListBucket"
+        Sid    = "ListBuckets"
         Effect = "Allow"
         Action = [
           "s3:ListBucket",
           "s3:GetBucketLocation"
         ]
-        Resource = aws_s3_bucket.voice_messages.arn
+        Resource = [
+          aws_s3_bucket.voice_messages_dev.arn,
+          aws_s3_bucket.voice_messages_prod.arn
+        ]
       },
       {
         Sid    = "ManageObjects"
@@ -38,7 +41,10 @@ resource "aws_iam_policy" "backend_s3_policy" {
           "s3:DeleteObject",
           "s3:GetObjectAttributes"
         ]
-        Resource = "${aws_s3_bucket.voice_messages.arn}/*"
+        Resource = [
+          "${aws_s3_bucket.voice_messages_dev.arn}/*",
+          "${aws_s3_bucket.voice_messages_prod.arn}/*"
+        ]
       }
     ]
   })
