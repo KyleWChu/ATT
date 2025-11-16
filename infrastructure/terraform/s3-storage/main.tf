@@ -37,8 +37,8 @@ resource "aws_s3_bucket" "voice_messages_dev" {
   bucket = "${var.project_name}-dev"
 
   tags = {
-    Name        = "Voice Messages Storage (Dev)"
-    Description = "Stores voice message audio files with 48h expiration (Development)"
+    Name        = "Voice Messages Storage - Dev"
+    Description = "Stores voice message audio files with 48h expiration for development"
     Environment = "development"
   }
 }
@@ -48,8 +48,8 @@ resource "aws_s3_bucket" "voice_messages_prod" {
   bucket = "${var.project_name}-prod"
 
   tags = {
-    Name        = "Voice Messages Storage (Prod)"
-    Description = "Stores voice message audio files with 48h expiration (Production)"
+    Name        = "Voice Messages Storage - Prod"
+    Description = "Stores voice message audio files with 48h expiration for production"
     Environment = "production"
   }
 }
