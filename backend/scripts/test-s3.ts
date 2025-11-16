@@ -15,7 +15,7 @@
  *   - S3 bucket created and accessible
  */
 
-import { generateS3Key, generatePresignedPutUrl, generatePresignedGetUrl } from './src/services/s3';
+import { generateS3Key, generatePresignedPutUrl, generatePresignedGetUrl } from '../src/services/s3';
 
 async function testS3Service() {
   console.log('🧪 Testing S3 Service\n');
