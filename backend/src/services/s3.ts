@@ -1,0 +1,239 @@
+import { S3Client, PutObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { config } from '../config';
+import { S3_PRESIGNED_PUT_EXPIRY_SECONDS, S3_PRESIGNED_GET_EXPIRY_SECONDS } from '../constants';
+
+/**
+ * S3 Service
+ *
+ * Handles AWS S3 operations for audio file storage.
+ * - Generates presigned PUT URLs for uploading audio files (15-min expiry)
+ * - Generates presigned GET URLs for playing audio files (60-min expiry)
+ * - Manages S3 key generation with organized structure: audio/{groupID}/{messageID}.m4a
+ *
+ * Security Notes:
+ * - Presigned URLs expire automatically (PUT: 15min, GET: 60min)
+ * - Private bucket - no public access
+ * - Audio files stored with server-side encryption (AES256)
+ * - URLs are temporary and cannot be shared indefinitely
+ */
+
+/**
+ * S3 Client Instance
+ *
+ * Singleton instance of the AWS S3 client.
+ * Initialized once when this module is first imported.
+ */
+let s3Client: S3Client | null = null;
+
+/**
+ * Audio File Extension
+ * iOS default format: AAC audio in MP4 container (.m4a)
+ */
+const AUDIO_FILE_EXTENSION = '.m4a';
+
+/**
+ * Audio Content Type
+ * MIME type for .m4a files (AAC audio in MP4 container)
+ */
+const AUDIO_CONTENT_TYPE = 'audio/mp4';
+
+/**
+ * Initialize S3 Client
+ *
+ * Creates and configures the AWS S3 client with credentials from config.
+ * This function is called automatically when the module is first imported.
+ *
+ * @throws {Error} If S3 client initialization fails
+ */
+export function initializeS3Client(): void {
+  if (s3Client) {
+    // Already initialized, skip
+    return;
+  }
+
+  try {
+    // Create S3 client with credentials from environment
+    s3Client = new S3Client({
+      region: config.aws.region,
+      credentials: {
+        accessKeyId: config.aws.accessKeyId,
+        secretAccessKey: config.aws.secretAccessKey,
+      },
+    });
+
+    console.log('✅ AWS S3 client initialized successfully');
+    console.log(`   Region: ${config.aws.region}`);
+    console.log(`   Bucket: ${config.s3.bucketName}`);
+  } catch (error) {
+    console.error('❌ Failed to initialize AWS S3 client:', error);
+    throw new Error('S3 client initialization failed. Check your AWS credentials.');
+  }
+}
+
+/**
+ * Get S3 Client Instance
+ *
+ * Returns the initialized S3 client instance.
+ * Ensures the client is initialized before returning.
+ *
+ * @returns The S3 client instance
+ * @throws {Error} If S3 client is not initialized
+ */
+function getS3Client(): S3Client {
+  if (!s3Client) {
+    throw new Error('S3 client is not initialized. Call initializeS3Client() first.');
+  }
+  return s3Client;
+}
+
+/**
+ * Generate S3 Key
+ *
+ * Creates an S3 key with organized structure: audio/{groupID}/{messageID}.m4a
+ * This structure allows for easy management and potential future features like
+ * deleting all messages in a group.
+ *
+ * @param groupID - The group ID (UUID)
+ * @param messageID - The message ID (UUID)
+ * @returns S3 key string (e.g., "audio/abc-123/def-456.m4a")
+ *
+ * @example
+ * ```typescript
+ * const key = generateS3Key('group-123', 'msg-456');
+ * // Returns: "audio/group-123/msg-456.m4a"
+ * ```
+ */
+export function generateS3Key(groupID: string, messageID: string): string {
+  return `audio/${groupID}/${messageID}${AUDIO_FILE_EXTENSION}`;
+}
+
+/**
+ * Generate Presigned PUT URL
+ *
+ * Creates a presigned URL that allows the mobile client to upload an audio file
+ * directly to S3. The URL expires after 15 minutes for security.
+ *
+ * The client should:
+ * 1. Request this presigned URL from the backend
+ * 2. Use HTTP PUT to upload the audio file to the returned URL
+ * 3. Send the S3 key to the backend to create a message record
+ *
+ * @param key - The S3 key where the file will be stored
+ * @returns Promise resolving to the presigned PUT URL
+ * @throws {Error} If URL generation fails
+ *
+ * @example
+ * ```typescript
+ * const key = generateS3Key(groupID, messageID);
+ * const uploadUrl = await generatePresignedPutUrl(key);
+ * // Client uploads file to uploadUrl using HTTP PUT
+ * res.json({ uploadUrl, key });
+ * ```
+ */
+export async function generatePresignedPutUrl(key: string): Promise<string> {
+  try {
+    const client = getS3Client();
+
+    // Create PutObject command with necessary parameters
+    const command = new PutObjectCommand({
+      Bucket: config.s3.bucketName,
+      Key: key,
+      ContentType: AUDIO_CONTENT_TYPE,
+      // Server-side encryption (AES256) - configured at bucket level
+    });
+
+    // Generate presigned URL with 15-minute expiration
+    const presignedUrl = await getSignedUrl(client, command, {
+      expiresIn: S3_PRESIGNED_PUT_EXPIRY_SECONDS,
+    });
+
+    return presignedUrl;
+  } catch (error) {
+    console.error('❌ Failed to generate presigned PUT URL:', error);
+    throw new Error('Failed to generate upload URL');
+  }
+}
+
+/**
+ * Generate Presigned GET URL
+ *
+ * Creates a presigned URL that allows the mobile client to download/play an audio file
+ * from S3. The URL expires after 60 minutes to prevent indefinite sharing.
+ *
+ * The backend should:
+ * 1. Convert stored S3 keys to presigned GET URLs when returning messages
+ * 2. Return these URLs in API responses (GET /groups/:groupId/messages, etc.)
+ *
+ * The client can then use these URLs directly to play audio.
+ *
+ * @param key - The S3 key of the file to download
+ * @returns Promise resolving to the presigned GET URL
+ * @throws {Error} If URL generation fails
+ *
+ * @example
+ * ```typescript
+ * // When returning messages to client:
+ * const messages = await VoiceMessage.find({ groupID });
+ * const messagesWithUrls = await Promise.all(
+ *   messages.map(async (msg) => ({
+ *     ...msg.toJSON(),
+ *     audioUrl: await generatePresignedGetUrl(msg.audioKey),
+ *   }))
+ * );
+ * res.json(messagesWithUrls);
+ * ```
+ */
+export async function generatePresignedGetUrl(key: string): Promise<string> {
+  try {
+    const client = getS3Client();
+
+    // Create GetObject command
+    const command = new GetObjectCommand({
+      Bucket: config.s3.bucketName,
+      Key: key,
+    });
+
+    // Generate presigned URL with 60-minute expiration
+    const presignedUrl = await getSignedUrl(client, command, {
+      expiresIn: S3_PRESIGNED_GET_EXPIRY_SECONDS,
+    });
+
+    return presignedUrl;
+  } catch (error) {
+    console.error('❌ Failed to generate presigned GET URL:', error);
+    throw new Error('Failed to generate download URL');
+  }
+}
+
+/**
+ * Extract S3 Key from URL (Helper for future use)
+ *
+ * Extracts the S3 key from a full S3 URL or presigned URL.
+ * This is useful if you ever need to parse URLs stored in the database.
+ *
+ * @param url - The S3 URL (either standard or presigned)
+ * @returns The S3 key
+ *
+ * @example
+ * ```typescript
+ * const url = 'https://bucket.s3.region.amazonaws.com/audio/group-123/msg-456.m4a';
+ * const key = extractS3KeyFromUrl(url);
+ * // Returns: "audio/group-123/msg-456.m4a"
+ * ```
+ */
+export function extractS3KeyFromUrl(url: string): string {
+  try {
+    const parsedUrl = new URL(url);
+    // Remove leading slash
+    const key = parsedUrl.pathname.substring(1);
+    // Remove query parameters (if presigned URL)
+    return key.split('?')[0];
+  } catch (error) {
+    console.error('❌ Failed to extract S3 key from URL:', error);
+    throw new Error('Invalid S3 URL format');
+  }
+}
+
+// Auto-initialize S3 client when this module is imported
+initializeS3Client();
