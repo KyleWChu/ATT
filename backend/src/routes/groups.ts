@@ -4,6 +4,12 @@ import { z } from 'zod';
 import { authMiddleware } from '../middleware/auth';
 import { Group, IGroupMember } from '../models/Group';
 import { User } from '../models/User';
+import {
+  populateMemberPhoneNumbers,
+  isUserMemberOfGroup,
+  validatePhoneNumbersRegistered,
+  UserSelectType,
+} from '../helpers/groupHelpers';
 
 const router = Router();
 
@@ -51,16 +57,6 @@ interface GroupErrorResponse {
   error: string;
   message: string;
   unregisteredPhoneNumbers?: string[];
-}
-
-/**
- * User Select Type
- *
- * Type for user documents with only userID and phoneNumber fields.
- */
-interface UserSelectType {
-  userID: string;
-  phoneNumber: string;
 }
 
 /**
@@ -142,34 +138,25 @@ router.post(
       const { name, memberPhoneNumbers } = parseResult.data;
       const creatorUserId = req.userId!; // Guaranteed by authMiddleware
 
-      // Step 2: Remove duplicate phone numbers (case-insensitive)
-      const uniquePhoneNumbers = [...new Set(memberPhoneNumbers.map((p: string) => p.trim()))];
+      // Step 2-4: Validate all phone numbers are registered
+      const validationResult = await validatePhoneNumbersRegistered(memberPhoneNumbers);
 
-      // Step 3: Look up all member phone numbers in database
-      const users = await User.find({
-        phoneNumber: { $in: uniquePhoneNumbers },
-      }).select('userID phoneNumber');
-
-      // Step 4: Check if all phone numbers are registered
-      const foundPhoneNumbers = new Set(users.map((u: UserSelectType) => u.phoneNumber));
-      const unregisteredPhoneNumbers = uniquePhoneNumbers.filter(
-        (phone: string) => !foundPhoneNumbers.has(phone)
-      );
-
-      if (unregisteredPhoneNumbers.length > 0) {
+      if (!validationResult.valid) {
         console.error('❌ Group creation failed: Unregistered phone numbers', {
           timestamp: new Date().toISOString(),
           userId: creatorUserId,
-          unregisteredPhoneNumbers,
+          unregisteredPhoneNumbers: validationResult.unregisteredPhoneNumbers,
         });
 
         res.status(404).json({
           error: 'NotFound',
-          message: `The following phone numbers are not registered: ${unregisteredPhoneNumbers.join(', ')}. Ask them to sign up first.`,
-          unregisteredPhoneNumbers,
+          message: `The following phone numbers are not registered: ${validationResult.unregisteredPhoneNumbers.join(', ')}. Ask them to sign up first.`,
+          unregisteredPhoneNumbers: validationResult.unregisteredPhoneNumbers,
         });
         return;
       }
+
+      const users = validationResult.users;
 
       // Step 5: Get creator user to auto-add to members
       const creator = await User.findOne({ userID: creatorUserId }).select('userID phoneNumber');
@@ -357,16 +344,8 @@ router.get(
         });
       });
 
-      // Step 4: Batch fetch all user details (userID + phoneNumber)
-      const users = await User.find({
-        userID: { $in: Array.from(allMemberUserIds) },
-      }).select('userID phoneNumber');
-
-      // Step 5: Create a map for fast lookup (userID -> phoneNumber)
-      const userMap = new Map<string, string>();
-      users.forEach((user: UserSelectType) => {
-        userMap.set(user.userID, user.phoneNumber);
-      });
+      // Step 4-5: Populate phone numbers for all members
+      const userMap = await populateMemberPhoneNumbers(Array.from(allMemberUserIds));
 
       // Step 6: Build response with populated member details
       const response: GetGroupsSuccessResponse = {
@@ -503,9 +482,7 @@ router.get(
       }
 
       // Step 3: Verify user is a member of the group
-      const isMember = group.members.some((member) => member.userID === userId);
-
-      if (!isMember) {
+      if (!isUserMemberOfGroup(group, userId)) {
         console.error('❌ Get group by ID failed: User is not a member', {
           timestamp: new Date().toISOString(),
           userId,
@@ -523,16 +500,8 @@ router.get(
       // Step 4: Collect all member userIDs
       const memberUserIds = group.members.map((member) => member.userID);
 
-      // Step 5: Batch fetch all user details (userID + phoneNumber)
-      const users = await User.find({
-        userID: { $in: memberUserIds },
-      }).select('userID phoneNumber');
-
-      // Step 6: Create a map for fast lookup (userID -> phoneNumber)
-      const userMap = new Map<string, string>();
-      users.forEach((user: UserSelectType) => {
-        userMap.set(user.userID, user.phoneNumber);
-      });
+      // Step 5-6: Populate phone numbers for all members
+      const userMap = await populateMemberPhoneNumbers(memberUserIds);
 
       // Step 7: Build response with populated member details
       const response: GetGroupByIdSuccessResponse = {
@@ -704,9 +673,7 @@ router.put(
       }
 
       // Step 3: Verify requesting user is a member of the group
-      const isMember = group.members.some((member) => member.userID === userId);
-
-      if (!isMember) {
+      if (!isUserMemberOfGroup(group, userId)) {
         console.error('❌ Update members failed: User is not a member', {
           timestamp: new Date().toISOString(),
           userId,
@@ -721,35 +688,26 @@ router.put(
         return;
       }
 
-      // Step 4: Remove duplicate phone numbers (case-insensitive)
-      const uniquePhoneNumbers = [...new Set(phoneNumbers.map((p) => p.trim()))];
+      // Step 4-6: Validate all phone numbers are registered
+      const validationResult = await validatePhoneNumbersRegistered(phoneNumbers);
 
-      // Step 5: Look up all phone numbers in User collection
-      const users = await User.find({
-        phoneNumber: { $in: uniquePhoneNumbers },
-      }).select('userID phoneNumber');
-
-      // Step 6: Check if all phone numbers are registered
-      const foundPhoneNumbers = new Set(users.map((u: UserSelectType) => u.phoneNumber));
-      const unregisteredPhoneNumbers = uniquePhoneNumbers.filter(
-        (phone) => !foundPhoneNumbers.has(phone)
-      );
-
-      if (unregisteredPhoneNumbers.length > 0) {
+      if (!validationResult.valid) {
         console.error('❌ Update members failed: Unregistered phone numbers', {
           timestamp: new Date().toISOString(),
           userId,
           groupID,
-          unregisteredPhoneNumbers,
+          unregisteredPhoneNumbers: validationResult.unregisteredPhoneNumbers,
         });
 
         res.status(404).json({
           error: 'NotFound',
-          message: `The following phone numbers are not registered: ${unregisteredPhoneNumbers.join(', ')}. Ask them to sign up first.`,
-          unregisteredPhoneNumbers,
+          message: `The following phone numbers are not registered: ${validationResult.unregisteredPhoneNumbers.join(', ')}. Ask them to sign up first.`,
+          unregisteredPhoneNumbers: validationResult.unregisteredPhoneNumbers,
         });
         return;
       }
+
+      const users = validationResult.users;
 
       // Step 7: Filter out users who are already members (idempotent)
       const existingMemberIds = new Set(group.members.map((m: IGroupMember) => m.userID));
@@ -765,14 +723,7 @@ router.put(
 
         // Build response with current members (populated)
         const allMemberIds = group.members.map((m: IGroupMember) => m.userID);
-        const allUsers = await User.find({
-          userID: { $in: allMemberIds },
-        }).select('userID phoneNumber');
-
-        const userMap = new Map<string, string>();
-        allUsers.forEach((user: UserSelectType) => {
-          userMap.set(user.userID, user.phoneNumber);
-        });
+        const userMap = await populateMemberPhoneNumbers(allMemberIds);
 
         const response: UpdateMembersSuccessResponse = {
           groupID: group.groupID,
@@ -813,14 +764,7 @@ router.put(
 
       // Step 10: Build response with populated member details (all members)
       const allMemberIds = group.members.map((m: IGroupMember) => m.userID);
-      const allUsers = await User.find({
-        userID: { $in: allMemberIds },
-      }).select('userID phoneNumber');
-
-      const userMap = new Map<string, string>();
-      allUsers.forEach((user: UserSelectType) => {
-        userMap.set(user.userID, user.phoneNumber);
-      });
+      const userMap = await populateMemberPhoneNumbers(allMemberIds);
 
       const response: UpdateMembersSuccessResponse = {
         groupID: group.groupID,
@@ -943,9 +887,7 @@ router.delete(
       }
 
       // Step 2: Verify requesting user is a member of the group
-      const isMember = group.members.some((member: IGroupMember) => member.userID === requestingUserId);
-
-      if (!isMember) {
+      if (!isUserMemberOfGroup(group, requestingUserId)) {
         console.error('❌ Remove member failed: Requesting user is not a member', {
           timestamp: new Date().toISOString(),
           requestingUserId,
