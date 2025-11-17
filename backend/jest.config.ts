@@ -72,6 +72,9 @@ const config: Config = {
   // Ignore patterns
   testPathIgnorePatterns: ['/node_modules/', '/dist/'],
 
+  // Transform ES modules from node_modules (like uuid)
+  transformIgnorePatterns: ['node_modules/(?!(uuid)/)'],
+
   // Module file extensions
   moduleFileExtensions: ['ts', 'tsx', 'js', 'jsx', 'json', 'node'],
 };
