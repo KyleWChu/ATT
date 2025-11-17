@@ -77,11 +77,22 @@ export default function App() {
         // ───────────────────────────────────────────────────────────────────
         // STEP 1: Initialize Firebase
         // ───────────────────────────────────────────────────────────────────
-        // Firebase should auto-initialize from GoogleService-Info.plist
-        // Access the default app to trigger initialization
+        // Manually initialize Firebase with config (plist auto-init not working)
         try {
-          const app = firebase.app();
-          console.log('[App] Firebase initialized:', app.name);
+          // Check if already initialized
+          if (firebase.apps.length === 0) {
+            console.log('[App] Initializing Firebase manually...');
+            await firebase.initializeApp({
+              apiKey: 'AIzaSyDdRJOojpauC1XLSl1f5LK6uGGi334akBE',
+              appId: '1:135420294860:ios:f8cc29ffe326a0f504b469',
+              projectId: 'att-voice-messaging-793d8',
+              storageBucket: 'att-voice-messaging-793d8.firebasestorage.app',
+              messagingSenderId: '135420294860',
+            });
+            console.log('[App] Firebase initialized successfully');
+          } else {
+            console.log('[App] Firebase already initialized');
+          }
         } catch (error) {
           console.error('[App] Firebase initialization failed:', error);
           throw error;
