@@ -20,6 +20,9 @@ import { Provider as PaperProvider, Text } from 'react-native-paper';
 import TrackPlayer from 'react-native-track-player';
 import type { FirebaseAuthTypes } from '@react-native-firebase/auth';
 
+// Initialize Firebase (must be imported before using auth)
+import '@react-native-firebase/app';
+
 // Services
 import { PlaybackService } from './src/services/playback-service';
 import { registerUnauthorizedHandler } from './src/services/api';
