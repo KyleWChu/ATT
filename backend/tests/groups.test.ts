@@ -10,7 +10,6 @@
 import express, { Application } from 'express';
 import { authenticatedPost, authenticatedGet, authenticatedPut, TEST_USERS, cleanupTestData } from './helpers';
 import groupsRouter from '../src/routes/groups';
-import { authMiddleware } from '../src/middleware/auth';
 
 describe('Group Management', () => {
   let app: Application;
@@ -62,7 +61,7 @@ describe('Group Management', () => {
   describe('GET /groups - List Groups', () => {
     it('should return all groups where user is a member', async () => {
       // Create two groups
-      const group1Response = await authenticatedPost(
+      await authenticatedPost(
         app,
         '/groups',
         {
@@ -72,7 +71,7 @@ describe('Group Management', () => {
         TEST_USERS.USER_1.token
       );
 
-      const group2Response = await authenticatedPost(
+      await authenticatedPost(
         app,
         '/groups',
         {

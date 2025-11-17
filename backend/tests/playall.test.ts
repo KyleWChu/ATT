@@ -132,7 +132,7 @@ describe('Play All Feature', () => {
       const expiredDate = new Date();
       expiredDate.setHours(expiredDate.getHours() - 1); // 1 hour ago (expired)
 
-      const expiredMessage = await VoiceMessage.create({
+      await VoiceMessage.create({
         groupID: group.groupID,
         senderID: TEST_USERS.USER_2.userID,
         audioKey: `audio/${group.groupID}/expired-message.m4a`,
