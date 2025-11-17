@@ -113,11 +113,14 @@ Server will start at `http://localhost:3000` with hot-reloading enabled.
 | `npm run dev` | Start development server with hot-reloading (nodemon + ts-node) |
 | `npm run build` | Compile TypeScript to JavaScript in `dist/` folder |
 | `npm start` | Run production server from compiled JavaScript |
+| `npm test` | Run all integration tests |
+| `npm run test:watch` | Run tests in watch mode (re-run on file changes) |
+| `npm run test:coverage` | Run tests with coverage report |
 | `npm run lint` | Check code quality with ESLint |
 | `npm run lint:fix` | Auto-fix ESLint issues |
 | `npm run format` | Format code with Prettier |
 | `npm run type-check` | Check TypeScript types without emitting files |
-| `npm run seed-test-data` | **DEV ONLY:** Create test users (see Testing section below) |
+| `npm run seed-test-data` | **DEV ONLY:** Create test users for manual testing |
 
 ## Development Workflow
 
@@ -186,10 +189,36 @@ See `.env.example` for complete list.
 
 ## Testing
 
-### Local Development Testing
+### Automated Integration Tests
 
-**Why we created test users:**
-Firebase phone authentication requires billing to be enabled (even for the free tier). To enable rapid local testing without Firebase billing, we created a development-only bypass system.
+We have comprehensive integration tests that verify API endpoints, database operations, and business logic.
+
+**Run all tests:**
+```bash
+npm test
+```
+
+**Run tests in watch mode:**
+```bash
+npm run test:watch
+```
+
+**Run tests with coverage:**
+```bash
+npm run test:coverage
+```
+
+**Test coverage:**
+- Authentication (POST /auth)
+- Group management (create, list, add members)
+- Voice messages (upload, create, list, mark as played)
+- Play All feature (unheard messages)
+
+**Documentation:** See [docs/INTEGRATION-TESTS.md](./docs/INTEGRATION-TESTS.md) for complete architecture, test database lifecycle, and how to write new tests.
+
+### Manual Testing with curl
+
+For quick manual testing during development, we provide test tokens that bypass Firebase authentication.
 
 **Quick Start:**
 ```bash
@@ -206,9 +235,9 @@ curl -X POST http://localhost:3000/groups \
   -d '{"name": "Test Group", "memberPhoneNumbers": ["+0987654321"]}'
 ```
 
-**Security:** Test token bypass only works when `NODE_ENV=development` and is automatically disabled in production.
+**Security:** Test token bypass only works when `NODE_ENV=development` or `NODE_ENV=test` and is automatically disabled in production.
 
-**Full testing guide:** See [TESTING.md](./TESTING.md) for complete documentation, test users, and example requests.
+**Documentation:** See [TESTING.md](./TESTING.md) for manual testing guide with curl examples.
 
 ## API Endpoints
 
