@@ -323,28 +323,28 @@ This breakdown organizes ~60-70 hours of work into 7 phases. Tasks are sized at 
 
 ### Core Services - ~5 hours
 
-- [ ] **#38: Implement storage service** (45 min)
+- [x] **#38: Implement storage service** (45 min)
   - Dependencies: expo-secure-store installed
   - Blocks: Token storage
   - Steps: Create save/load/delete functions for JWT token using expo-secure-store, add AsyncStorage helpers for non-sensitive data
   - Deliverable: Storage service
   - Files: src/services/storage.ts
 
-- [ ] **#39: Implement API client with Axios** (2 hours)
+- [x] **#39: Implement API client with Axios** (2 hours)
   - Dependencies: Storage service, type definitions
   - Blocks: All API calls
   - Steps: Setup Axios instance, create request interceptor for JWT auth, implement all API functions (auth, groups, messages), add error handling
   - Deliverable: Complete API client
   - Files: src/services/api.ts
 
-- [ ] **#40: Implement Firebase auth service** (1.5 hours)
+- [x] **#40: Implement Firebase auth service** (1.5 hours)
   - Dependencies: Firebase SDK installed
   - Blocks: Phone authentication
   - Steps: Wrap Firebase phone auth (send code, verify code), get Firebase ID token, handle errors, integrate with API client to exchange for JWT
   - Deliverable: Firebase auth service
   - Files: src/services/auth.ts
 
-- [ ] **#41: Create Zustand auth store** (45 min)
+- [x] **#41: Create Zustand auth store** (45 min)
   - Dependencies: API client, storage service
   - Blocks: Auth state management
   - Steps: Create authStore with login/logout actions, persist user and token state, integrate with storage service

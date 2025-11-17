@@ -21,10 +21,8 @@ export default function App() {
 
     setupPlayer();
 
-    return () => {
-      // Cleanup track player on unmount
-      TrackPlayer.destroy();
-    };
+    // Note: TrackPlayer.destroy() was removed in newer versions
+    // Cleanup happens automatically on app unmount
   }, []);
 
   if (!isPlayerReady) {
