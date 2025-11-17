@@ -17,10 +17,11 @@ export default async function globalSetup() {
 
   try {
     // Create and start in-memory MongoDB instance
-    // Using 4.4.18 for better compatibility across platforms
+    // Using 5.0.6 for ubuntu2004 compatibility (ubuntu2404 not supported yet)
     mongoServer = await MongoMemoryServer.create({
       binary: {
-        version: '4.4.18',
+        version: '5.0.6',
+        downloadDir: '/tmp/mongodb-binaries',
       },
     });
 
