@@ -88,6 +88,7 @@ export default function App() {
               projectId: 'att-voice-messaging-793d8',
               storageBucket: 'att-voice-messaging-793d8.firebasestorage.app',
               messagingSenderId: '135420294860',
+              databaseURL: 'https://att-voice-messaging-793d8-default-rtdb.firebaseio.com',
             });
             console.log('[App] Firebase initialized successfully');
           } else {
