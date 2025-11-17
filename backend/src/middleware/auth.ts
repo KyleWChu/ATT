@@ -42,10 +42,10 @@ interface AuthErrorResponse {
  * - Failures are logged server-side (CloudWatch) with timestamps for debugging
  * - Tokens are NEVER logged to prevent credential exposure
  *
- * Development Testing:
- * - In development mode only, accepts test tokens "test-user-1", "test-user-2", "test-user-3"
+ * Development & Test Mode:
+ * - In development and test modes, accepts test tokens "test-user-1", "test-user-2", "test-user-3"
  * - These map to test users created by the seed script (scripts/seed-test-data.ts)
- * - IMPORTANT: This bypass is automatically disabled in production (NODE_ENV !== 'development')
+ * - IMPORTANT: This bypass is automatically disabled in production (NODE_ENV !== 'development' && NODE_ENV !== 'test')
  *
  * @example
  * ```typescript
@@ -101,10 +101,10 @@ export async function authMiddleware(
 
     const token = parts[1];
 
-    // ⚠️ DEVELOPMENT ONLY: Test token bypass
+    // ⚠️ DEVELOPMENT & TEST ONLY: Test token bypass
     // This allows testing without Firebase authentication
-    // CRITICAL: Only works when NODE_ENV=development
-    if (config.server.nodeEnv === 'development' && token.startsWith('test-user-')) {
+    // CRITICAL: Only works when NODE_ENV=development or NODE_ENV=test
+    if ((config.server.nodeEnv === 'development' || config.server.nodeEnv === 'test') && token.startsWith('test-user-')) {
       const testUserMap: Record<string, string> = {
         'test-user-1': 'test-user-id-1',
         'test-user-2': 'test-user-id-2',
