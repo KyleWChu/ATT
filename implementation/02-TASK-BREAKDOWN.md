@@ -380,12 +380,22 @@ This breakdown organizes ~60-70 hours of work into 7 phases. Tasks are sized at 
 
 ### Navigation & Groups Screens - ~5 hours
 
-- [ ] **#44: Setup React Navigation** (1 hour)
-  - Dependencies: React Navigation installed
-  - Blocks: All screen navigation
-  - Steps: Create stack navigator, configure auth flow vs main flow, setup screen options, add deep linking configuration
-  - Deliverable: Navigation configured
-  - Files: src/navigation/AppNavigator.tsx
+- [x] **#44: Setup React Navigation** (1 hour)
+  - ✅ **Completed:** React Navigation fully configured with Auth and Main stacks
+  - **Features:**
+    - Created AppNavigator with RootNavigator that auto-switches between Auth and Main stacks based on `isAuthenticated` state
+    - Auth stack: Login → PhoneVerification screens with proper param passing
+    - Main stack: Home screen (ready for GroupList, CreateGroup, GroupChat, etc.)
+    - Deep linking configured with `afterthetone://` scheme
+    - Updated all screens to use React Navigation hooks (useNavigation, useRoute)
+    - Removed manual navigation state machine from App.tsx
+  - **Files:**
+    - src/navigation/AppNavigator.tsx (new)
+    - src/screens/auth/LoginScreen.tsx (updated to use navigation)
+    - src/screens/auth/PhoneVerificationScreen.tsx (updated to use navigation)
+    - App.tsx (simplified to use AppNavigator)
+  - ✅ **TypeScript:** Compilation passes with no errors
+  - 📱 **Testing:** Full E2E testing available on physical device (Firebase Phone Auth limitation in simulator)
 
 - [ ] **#45: Create Zustand group store** (30 min)
   - Dependencies: API client

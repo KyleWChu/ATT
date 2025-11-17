@@ -45,34 +45,32 @@ import {
   Paragraph,
   IconButton,
 } from 'react-native-paper';
-import type { FirebaseAuthTypes } from '@react-native-firebase/auth';
+import { useRoute, useNavigation, RouteProp } from '@react-navigation/native';
+import { StackNavigationProp } from '@react-navigation/stack';
 import { authService, AuthError } from '../../services/auth';
 import { useAuthStore } from '../../stores/authStore';
+import type { AuthStackParamList } from '../../navigation/AppNavigator';
 
 // ═════════════════════════════════════════════════════════════════════════════
 // TYPE DEFINITIONS
 // ═════════════════════════════════════════════════════════════════════════════
 
-interface PhoneVerificationScreenProps {
-  // Props passed from LoginScreen
-  phoneNumber: string;
-  confirmation: FirebaseAuthTypes.ConfirmationResult;
-
-  // Navigation handlers (will be wired up in Task #44)
-  onNavigateToHome?: () => void;
-  onNavigateBack?: () => void;
-}
+type PhoneVerificationScreenRouteProp = RouteProp<AuthStackParamList, 'PhoneVerification'>;
+type PhoneVerificationScreenNavigationProp = StackNavigationProp<AuthStackParamList, 'PhoneVerification'>;
 
 // ═════════════════════════════════════════════════════════════════════════════
 // PHONE VERIFICATION SCREEN COMPONENT
 // ═════════════════════════════════════════════════════════════════════════════
 
-export default function PhoneVerificationScreen({
-  phoneNumber,
-  confirmation,
-  onNavigateToHome,
-  onNavigateBack,
-}: PhoneVerificationScreenProps) {
+export default function PhoneVerificationScreen() {
+  // ─────────────────────────────────────────────────────────────────────────
+  // NAVIGATION & ROUTE
+  // ─────────────────────────────────────────────────────────────────────────
+
+  const route = useRoute<PhoneVerificationScreenRouteProp>();
+  const navigation = useNavigation<PhoneVerificationScreenNavigationProp>();
+  const { phoneNumber, confirmation } = route.params;
+
   // ─────────────────────────────────────────────────────────────────────────
   // STATE
   // ─────────────────────────────────────────────────────────────────────────
@@ -168,17 +166,9 @@ export default function PhoneVerificationScreen({
       // ───────────────────────────────────────────────────────────────────────
       // STEP 6: Navigate to home screen
       // ───────────────────────────────────────────────────────────────────────
-      // TODO: Task #44 will wire up proper navigation
-      // For now, use callback or show success message
-      if (onNavigateToHome) {
-        onNavigateToHome();
-      } else {
-        Alert.alert(
-          'Success!',
-          'You are now logged in. Navigation will be configured in Task #44.',
-          [{ text: 'OK' }]
-        );
-      }
+      // Navigation happens automatically - when login() updates isAuthenticated to true,
+      // the RootNavigator in AppNavigator switches from Auth stack to Main stack
+      console.log('[PhoneVerificationScreen] Navigation will switch to Main stack automatically');
     } catch (error) {
       console.error('[PhoneVerificationScreen] Verification failed:', error);
 
@@ -227,11 +217,7 @@ export default function PhoneVerificationScreen({
    * Handle back button press
    */
   const handleBack = () => {
-    if (onNavigateBack) {
-      onNavigateBack();
-    } else {
-      console.warn('[PhoneVerificationScreen] No back navigation handler provided');
-    }
+    navigation.goBack();
   };
 
   // ─────────────────────────────────────────────────────────────────────────

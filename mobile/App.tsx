@@ -1,16 +1,14 @@
 /**
  * App.tsx - Main Application Entry Point
  *
- * Updated for Task #42-43: Authentication Screens
+ * Updated for Task #44: React Navigation
  *
  * Features:
  * - Setup React Native Track Player for audio playback
  * - Setup React Native Paper theme provider
  * - Load stored auth state on startup
- * - Conditionally render screens based on auth state
- * - Simple navigation between Login → Verification → Home
- *
- * TODO: Task #44 will replace this with proper React Navigation setup
+ * - React Navigation with Auth and Main stacks
+ * - Auto-switch between stacks based on auth state
  */
 
 import React, { useEffect, useState } from 'react';
@@ -18,31 +16,17 @@ import { StatusBar } from 'expo-status-bar';
 import { StyleSheet, View, ActivityIndicator } from 'react-native';
 import { Provider as PaperProvider, Text } from 'react-native-paper';
 import TrackPlayer from 'react-native-track-player';
-import type { FirebaseAuthTypes } from '@react-native-firebase/auth';
 import firebase from '@react-native-firebase/app';
+
+// Navigation
+import AppNavigator from './src/navigation/AppNavigator';
 
 // Services
 import { PlaybackService } from './src/services/playback-service';
 import { registerUnauthorizedHandler } from './src/services/api';
 
-// Screens
-import LoginScreen from './src/screens/auth/LoginScreen';
-import PhoneVerificationScreen from './src/screens/auth/PhoneVerificationScreen';
-import HomeScreen from './src/screens/HomeScreen';
-
 // Store
 import { useAuthStore } from './src/stores/authStore';
-
-// ═════════════════════════════════════════════════════════════════════════════
-// TYPE DEFINITIONS
-// ═════════════════════════════════════════════════════════════════════════════
-
-type Screen = 'loading' | 'login' | 'verification' | 'home';
-
-interface VerificationState {
-  phoneNumber: string;
-  confirmation: FirebaseAuthTypes.ConfirmationResult;
-}
 
 // ═════════════════════════════════════════════════════════════════════════════
 // APP COMPONENT
@@ -53,12 +37,10 @@ export default function App() {
   // STATE
   // ─────────────────────────────────────────────────────────────────────────
 
-  const [isPlayerReady, setIsPlayerReady] = useState(false);
-  const [currentScreen, setCurrentScreen] = useState<Screen>('loading');
-  const [verificationState, setVerificationState] = useState<VerificationState | null>(null);
+  const [isReady, setIsReady] = useState(false);
 
   // Auth store
-  const { isAuthenticated, loadStoredAuth, handleUnauthorized } = useAuthStore();
+  const { loadStoredAuth, handleUnauthorized } = useAuthStore();
 
   // ─────────────────────────────────────────────────────────────────────────
   // EFFECTS
@@ -105,7 +87,6 @@ export default function App() {
         console.log('[App] Setting up Track Player...');
         await TrackPlayer.setupPlayer();
         await TrackPlayer.registerPlaybackService(() => PlaybackService);
-        setIsPlayerReady(true);
         console.log('[App] Track Player ready');
 
         // ───────────────────────────────────────────────────────────────────
@@ -119,71 +100,27 @@ export default function App() {
         // STEP 4: Load stored auth state
         // ───────────────────────────────────────────────────────────────────
         console.log('[App] Loading stored auth state...');
-        const hasAuth = await loadStoredAuth();
+        await loadStoredAuth();
+        console.log('[App] Auth state loaded');
 
-        if (hasAuth) {
-          console.log('[App] User is authenticated - showing home screen');
-          setCurrentScreen('home');
-        } else {
-          console.log('[App] No auth state - showing login screen');
-          setCurrentScreen('login');
-        }
+        // Mark app as ready
+        setIsReady(true);
       } catch (error) {
         console.error('[App] Initialization error:', error);
-        // Still show login screen even if there's an error
-        setCurrentScreen('login');
+        // Still mark as ready to show login screen
+        setIsReady(true);
       }
     };
 
     initializeApp();
   }, []);
 
-  /**
-   * Update screen when auth state changes
-   */
-  useEffect(() => {
-    if (isAuthenticated && currentScreen !== 'home') {
-      setCurrentScreen('home');
-    } else if (!isAuthenticated && currentScreen === 'home') {
-      setCurrentScreen('login');
-    }
-  }, [isAuthenticated]);
-
   // ─────────────────────────────────────────────────────────────────────────
-  // NAVIGATION HANDLERS
+  // RENDER
   // ─────────────────────────────────────────────────────────────────────────
 
-  /**
-   * Navigate from Login → Verification
-   */
-  const handleNavigateToVerification = (
-    phoneNumber: string,
-    confirmation: FirebaseAuthTypes.ConfirmationResult
-  ) => {
-    setVerificationState({ phoneNumber, confirmation });
-    setCurrentScreen('verification');
-  };
-
-  /**
-   * Navigate from Verification → Home
-   */
-  const handleNavigateToHome = () => {
-    setCurrentScreen('home');
-  };
-
-  /**
-   * Navigate from Verification → Login (back button)
-   */
-  const handleNavigateBackToLogin = () => {
-    setVerificationState(null);
-    setCurrentScreen('login');
-  };
-
-  // ─────────────────────────────────────────────────────────────────────────
-  // RENDER LOADING SCREEN
-  // ─────────────────────────────────────────────────────────────────────────
-
-  if (!isPlayerReady || currentScreen === 'loading') {
+  // Show loading screen during initialization
+  if (!isReady) {
     return (
       <PaperProvider>
         <View style={styles.loadingContainer}>
@@ -195,33 +132,11 @@ export default function App() {
     );
   }
 
-  // ─────────────────────────────────────────────────────────────────────────
-  // RENDER CURRENT SCREEN
-  // ─────────────────────────────────────────────────────────────────────────
-
+  // Show app with React Navigation
   return (
     <PaperProvider>
-      <View style={styles.container}>
-        {/* Login Screen */}
-        {currentScreen === 'login' && (
-          <LoginScreen onNavigateToVerification={handleNavigateToVerification} />
-        )}
-
-        {/* Verification Screen */}
-        {currentScreen === 'verification' && verificationState && (
-          <PhoneVerificationScreen
-            phoneNumber={verificationState.phoneNumber}
-            confirmation={verificationState.confirmation}
-            onNavigateToHome={handleNavigateToHome}
-            onNavigateBack={handleNavigateBackToLogin}
-          />
-        )}
-
-        {/* Home Screen */}
-        {currentScreen === 'home' && <HomeScreen />}
-
-        <StatusBar style="auto" />
-      </View>
+      <AppNavigator />
+      <StatusBar style="auto" />
     </PaperProvider>
   );
 }
@@ -231,10 +146,6 @@ export default function App() {
 // ═════════════════════════════════════════════════════════════════════════════
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fff',
-  },
   loadingContainer: {
     flex: 1,
     backgroundColor: '#fff',

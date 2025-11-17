@@ -33,26 +33,28 @@ import {
   Title,
   Paragraph,
 } from 'react-native-paper';
+import { useNavigation } from '@react-navigation/native';
+import { StackNavigationProp } from '@react-navigation/stack';
 import { authService, AuthError } from '../../services/auth';
-import type { FirebaseAuthTypes } from '@react-native-firebase/auth';
+import type { AuthStackParamList } from '../../navigation/AppNavigator';
 
 // ═════════════════════════════════════════════════════════════════════════════
 // TYPE DEFINITIONS
 // ═════════════════════════════════════════════════════════════════════════════
 
-interface LoginScreenProps {
-  // Navigation will be passed when wired up in Task #44
-  onNavigateToVerification?: (
-    phoneNumber: string,
-    confirmation: FirebaseAuthTypes.ConfirmationResult
-  ) => void;
-}
+type LoginScreenNavigationProp = StackNavigationProp<AuthStackParamList, 'Login'>;
 
 // ═════════════════════════════════════════════════════════════════════════════
 // LOGIN SCREEN COMPONENT
 // ═════════════════════════════════════════════════════════════════════════════
 
-export default function LoginScreen({ onNavigateToVerification }: LoginScreenProps) {
+export default function LoginScreen() {
+  // ─────────────────────────────────────────────────────────────────────────
+  // NAVIGATION
+  // ─────────────────────────────────────────────────────────────────────────
+
+  const navigation = useNavigation<LoginScreenNavigationProp>();
+
   // ─────────────────────────────────────────────────────────────────────────
   // STATE
   // ─────────────────────────────────────────────────────────────────────────
@@ -106,11 +108,10 @@ export default function LoginScreen({ onNavigateToVerification }: LoginScreenPro
       console.log('[LoginScreen] Verification code sent successfully');
 
       // Navigate to verification screen
-      if (onNavigateToVerification) {
-        onNavigateToVerification(phoneNumber, confirmation);
-      } else {
-        console.warn('[LoginScreen] No navigation handler provided');
-      }
+      navigation.navigate('PhoneVerification', {
+        phoneNumber,
+        confirmation,
+      });
     } catch (error) {
       console.error('[LoginScreen] Failed to send code:', error);
 
