@@ -314,7 +314,7 @@ This breakdown organizes ~60-70 hours of work into 7 phases. Tasks are sized at 
 
 ### Data Models (TypeScript) - ~30 min
 
-- [ ] **#37: Create TypeScript type definitions** (30 min)
+- [x] **#37: Create TypeScript type definitions** (30 min)
   - Dependencies: Project setup
   - Blocks: API client, screens
   - Steps: Define User, Group, VoiceMessage, GroupMember interfaces, add API request/response types

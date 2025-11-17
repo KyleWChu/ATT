@@ -1,35 +1,49 @@
 /**
- * Type Definitions
+ * Type Definitions - Barrel Export File
  *
- * This file will contain all TypeScript type definitions for the app:
- * - User
- * - Group
- * - VoiceMessage
- * - API request/response types
+ * This file re-exports all TypeScript type definitions for clean imports.
+ * Instead of importing from individual files, import from this index:
  *
- * TODO: Implement in Task #37
+ * @example
+ * // ❌ Don't do this:
+ * import { User } from './types/User';
+ * import { Group } from './types/Group';
+ *
+ * // ✅ Do this instead:
+ * import { User, Group, VoiceMessage } from './types';
+ *
+ * Implemented in Task #37
  */
 
-export interface User {
-  id: string;
-  phoneNumber: string;
-  createdAt: Date;
-}
+// Core entity types
+export { User } from './User';
+export { Group, GroupMember } from './Group';
+export { VoiceMessage } from './VoiceMessage';
 
-export interface Group {
-  id: string;
-  name: string;
-  members: User[];
-  createdAt: Date;
-}
-
-export interface VoiceMessage {
-  id: string;
-  groupId: string;
-  senderId: string;
-  audioUrl: string;
-  duration: number;
-  playedBy: string[];
-  createdAt: Date;
-  expiresAt: Date;
-}
+// API request/response types
+export type {
+  // Common
+  ErrorResponse,
+  // Auth
+  AuthRequest,
+  AuthResponse,
+  // Groups
+  CreateGroupRequest,
+  CreateGroupResponse,
+  GroupListResponse,
+  GroupDetailResponse,
+  UpdateMembersRequest,
+  UpdateMembersResponse,
+  LeaveGroupResponse,
+  // Messages
+  UploadUrlRequest,
+  UploadUrlResponse,
+  CreateMessageRequest,
+  CreateMessageResponse,
+  MessagesListResponse,
+  PlayAllResponse,
+  MarkPlayedResponse,
+  // Notifications (Post-MVP)
+  RegisterDeviceRequest,
+  RegisterDeviceResponse,
+} from './api';
