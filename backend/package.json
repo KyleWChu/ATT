@@ -11,7 +11,8 @@
     "lint:fix": "eslint src --ext .ts --fix",
     "format": "prettier --write \"src/**/*.ts\"",
     "type-check": "tsc --noEmit",
-    "seed-test-data": "ts-node scripts/seed-test-data.ts"
+    "seed-test-data": "ts-node scripts/seed-test-data.ts",
+    "generate-test-tokens": "ts-node scripts/generate-test-tokens.ts"
   },
   "keywords": [
     "voice",
