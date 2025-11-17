@@ -353,14 +353,14 @@ This breakdown organizes ~60-70 hours of work into 7 phases. Tasks are sized at 
 
 ### Authentication Screens - ~3 hours
 
-- [ ] **#42: Create LoginScreen** (1.5 hours)
+- [x] **#42: Create LoginScreen** (1.5 hours)
   - Dependencies: Firebase auth service, React Navigation
   - Blocks: User onboarding
   - Steps: Phone number input with validation, send code button, loading states, error handling, navigate to verification on success
   - Deliverable: Login screen
   - Files: src/screens/auth/LoginScreen.tsx
 
-- [ ] **#43: Create PhoneVerificationScreen** (1.5 hours)
+- [x] **#43: Create PhoneVerificationScreen** (1.5 hours)
   - Dependencies: Firebase auth service, auth store
   - Blocks: Auth completion
   - Steps: 6-digit code input, verify button, exchange Firebase token for JWT, save to secure storage, update auth store, navigate to groups
