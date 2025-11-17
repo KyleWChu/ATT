@@ -1,4 +1,4 @@
-import { S3Client, PutObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
+import { S3Client, PutObjectCommand, GetObjectCommand, HeadObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { config } from '../config';
 import { S3_PRESIGNED_PUT_EXPIRY_SECONDS, S3_PRESIGNED_GET_EXPIRY_SECONDS } from '../constants';
@@ -203,6 +203,49 @@ export async function generatePresignedGetUrl(key: string): Promise<string> {
   } catch (error) {
     console.error('❌ Failed to generate presigned GET URL:', error);
     throw new Error('Failed to generate download URL');
+  }
+}
+
+/**
+ * Verify S3 Object Exists
+ *
+ * Checks if an audio file exists in S3 at the specified key.
+ * This is used to validate that a file was successfully uploaded before creating a message record.
+ *
+ * @param key - The S3 key to check
+ * @returns Promise resolving to true if file exists, false otherwise
+ *
+ * @example
+ * ```typescript
+ * const key = generateS3Key(groupID, messageID);
+ * const exists = await verifyS3ObjectExists(key);
+ * if (!exists) {
+ *   return res.status(404).json({ error: 'AudioNotFound', message: 'Audio file not found - please re-upload' });
+ * }
+ * ```
+ */
+export async function verifyS3ObjectExists(key: string): Promise<boolean> {
+  try {
+    const client = getS3Client();
+
+    // Create HeadObject command to check if object exists
+    const command = new HeadObjectCommand({
+      Bucket: config.s3.bucketName,
+      Key: key,
+    });
+
+    // Execute the command - throws error if object doesn't exist
+    await client.send(command);
+    return true;
+  } catch (error: any) {
+    // Check if error is NoSuchKey (object doesn't exist)
+    if (error.name === 'NotFound' || error.$metadata?.httpStatusCode === 404) {
+      return false;
+    }
+
+    // Other errors (permissions, network, etc.) should be logged and re-thrown
+    console.error('❌ Failed to verify S3 object existence:', error);
+    throw new Error('Failed to verify audio file');
   }
 }
 

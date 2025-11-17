@@ -4,9 +4,12 @@ import { z } from 'zod';
 import { v4 as uuidv4 } from 'uuid';
 import { authMiddleware } from '../middleware/auth';
 import { Group } from '../models/Group';
+import { VoiceMessage } from '../models/VoiceMessage';
+import { User } from '../models/User';
 import { isUserMemberOfGroup } from '../helpers/groupHelpers';
-import { generateS3Key, generatePresignedPutUrl } from '../services/s3';
-import { S3_PRESIGNED_PUT_EXPIRY_SECONDS } from '../constants';
+import { formatMessageWithAudioUrl, formatMessagesWithAudioUrls } from '../helpers/messageHelpers';
+import { generateS3Key, generatePresignedPutUrl, verifyS3ObjectExists } from '../services/s3';
+import { S3_PRESIGNED_PUT_EXPIRY_SECONDS, AUDIO_MAX_DURATION_SECONDS } from '../constants';
 
 /**
  * ╔══════════════════════════════════════════════════════════════════════════╗
@@ -273,6 +276,806 @@ router.post(
       res.status(500).json({
         error: 'InternalServerError',
         message: 'Failed to generate upload URL. Please try again.',
+      });
+    }
+  }
+);
+
+/**
+ * ============================================================================
+ * POST /messages - Create Message Record (Task #22)
+ * ============================================================================
+ */
+
+/**
+ * Request Body Schema for POST /messages
+ *
+ * Validates the message creation request after S3 upload is complete.
+ */
+const CreateMessageSchema = z.object({
+  groupID: z.string().uuid('Invalid groupID format'),
+  messageID: z.string().uuid('Invalid messageID format'),
+  duration: z
+    .number()
+    .min(1, 'Duration must be at least 1 second')
+    .max(AUDIO_MAX_DURATION_SECONDS, `Duration cannot exceed ${AUDIO_MAX_DURATION_SECONDS} seconds (5 minutes)`),
+});
+
+/**
+ * Success Response Interface for POST /messages
+ *
+ * Returns the created message with presigned GET URL for immediate playback.
+ */
+interface CreateMessageSuccessResponse {
+  message: {
+    messageID: string;
+    groupID: string;
+    senderID: string;
+    senderPhoneNumber: string;
+    duration: number;
+    timestamp: string;
+    expiresAt: string;
+    playedBy: string[];
+  };
+  audioUrl: string;
+}
+
+/**
+ * POST /messages
+ *
+ * Creates a VoiceMessage record in MongoDB after the client has uploaded audio to S3.
+ * This is Step 3 of the 3-call audio upload flow.
+ *
+ * Flow:
+ * 1. Validate request body (groupID, messageID, duration)
+ * 2. Find group by groupID
+ * 3. Verify group exists AND user is a member
+ * 4. Reconstruct S3 key from groupID + messageID
+ * 5. Verify audio file exists in S3
+ * 6. Create VoiceMessage record in MongoDB
+ * 7. Fetch sender's phone number
+ * 8. Generate presigned GET URL for audio playback
+ * 9. (Future: Task #28) Trigger push notifications to group members
+ * 10. Return message object with audioUrl
+ *
+ * Request Body:
+ * ```json
+ * {
+ *   "groupID": "550e8400-e29b-41d4-a716-446655440000",
+ *   "messageID": "msg-uuid-from-upload-step",
+ *   "duration": 45
+ * }
+ * ```
+ *
+ * Success Response (201):
+ * ```json
+ * {
+ *   "message": {
+ *     "messageID": "uuid",
+ *     "groupID": "uuid",
+ *     "senderID": "uuid",
+ *     "senderPhoneNumber": "+1234567890",
+ *     "duration": 45,
+ *     "timestamp": "2025-11-16T...",
+ *     "expiresAt": "2025-11-18T...",
+ *     "playedBy": []
+ *   },
+ *   "audioUrl": "https://s3-presigned-get-url..."
+ * }
+ * ```
+ *
+ * Error Responses:
+ * - 400 Bad Request: Invalid request body (validation errors)
+ * - 404 Not Found: Group doesn't exist OR user not a member OR audio file not found in S3
+ * - 500 Internal Server Error: Database error or S3 error
+ *
+ * Security:
+ * - Requires valid JWT token (authMiddleware)
+ * - Only group members can create messages
+ * - Server reconstructs S3 key (prevents client tampering)
+ * - Validates audio file exists before creating record
+ * - Returns 404 for unauthorized access (privacy-first design)
+ */
+router.post(
+  '/messages',
+  authMiddleware,
+  async (req: Request, res: Response<CreateMessageSuccessResponse | MessageErrorResponse>) => {
+    try {
+      const userId = req.userId!; // Guaranteed by authMiddleware
+
+      // Step 1: Validate request body with Zod
+      const parseResult = CreateMessageSchema.safeParse(req.body);
+
+      if (!parseResult.success) {
+        const firstError = parseResult.error.errors[0];
+        console.error('❌ Create message validation failed:', {
+          timestamp: new Date().toISOString(),
+          userId,
+          error: firstError,
+        });
+
+        res.status(400).json({
+          error: 'BadRequest',
+          message: firstError.message,
+        });
+        return;
+      }
+
+      const { groupID, messageID, duration } = parseResult.data;
+
+      // Step 2: Find group by groupID
+      const group = await Group.findOne({ groupID });
+
+      // Step 3: Verify group exists
+      if (!group) {
+        console.error('❌ Create message failed: Group not found', {
+          timestamp: new Date().toISOString(),
+          userId,
+          groupID,
+        });
+
+        res.status(404).json({
+          error: 'NotFound',
+          message: 'Group not found',
+        });
+        return;
+      }
+
+      // Step 4: Verify user is a member of the group
+      if (!isUserMemberOfGroup(group, userId)) {
+        console.error('❌ Create message failed: User is not a member', {
+          timestamp: new Date().toISOString(),
+          userId,
+          groupID,
+        });
+
+        // Return 404 instead of 403 to avoid leaking group existence
+        res.status(404).json({
+          error: 'NotFound',
+          message: 'Group not found',
+        });
+        return;
+      }
+
+      // Step 5: Reconstruct S3 key from groupID + messageID
+      const audioKey = generateS3Key(groupID, messageID);
+
+      // Step 6: Verify audio file exists in S3
+      const audioExists = await verifyS3ObjectExists(audioKey);
+
+      if (!audioExists) {
+        console.error('❌ Create message failed: Audio file not found in S3', {
+          timestamp: new Date().toISOString(),
+          userId,
+          groupID,
+          messageID,
+          audioKey,
+        });
+
+        res.status(404).json({
+          error: 'AudioNotFound',
+          message: 'Audio file not found in S3. Please re-upload the audio file.',
+        });
+        return;
+      }
+
+      // Step 7: Create VoiceMessage record in MongoDB
+      const message = await VoiceMessage.create({
+        messageID,
+        groupID,
+        senderID: userId,
+        audioKey,
+        duration,
+        // timestamp and expiresAt are auto-generated by schema defaults
+      });
+
+      console.log('✅ Voice message created:', {
+        timestamp: new Date().toISOString(),
+        messageID: message.messageID,
+        groupID: message.groupID,
+        senderID: userId,
+        duration: message.duration,
+        expiresAt: message.expiresAt.toISOString(),
+      });
+
+      // Step 8: Fetch sender's phone number
+      const sender = await User.findOne({ userID: userId }).select('phoneNumber');
+
+      if (!sender) {
+        // This should never happen (authMiddleware validates userId exists)
+        console.error('❌ Create message failed: Sender not found', {
+          timestamp: new Date().toISOString(),
+          userId,
+        });
+
+        res.status(500).json({
+          error: 'InternalServerError',
+          message: 'Sender user not found',
+        });
+        return;
+      }
+
+      // Step 9: Format message response with presigned GET URL
+      const messageResponse = await formatMessageWithAudioUrl(message, sender.phoneNumber);
+
+      // TODO: Task #28 - Trigger push notifications to group members
+      // const notificationPromises = group.members
+      //   .filter((member) => member.userID !== userId) // Don't notify sender
+      //   .map((member) => sendPushNotification(member.userID, {
+      //     title: 'New voice message',
+      //     body: `${sender.phoneNumber} sent a message to ${group.name}`,
+      //     data: { groupID, messageID }
+      //   }));
+      // await Promise.allSettled(notificationPromises); // Don't block response on notification failures
+
+      // Step 10: Return message object with audioUrl
+      res.status(201).json({
+        message: {
+          messageID: messageResponse.messageID,
+          groupID: messageResponse.groupID,
+          senderID: messageResponse.senderID,
+          senderPhoneNumber: messageResponse.senderPhoneNumber,
+          duration: messageResponse.duration,
+          timestamp: messageResponse.timestamp,
+          expiresAt: messageResponse.expiresAt,
+          playedBy: messageResponse.playedBy,
+        },
+        audioUrl: messageResponse.audioUrl,
+      });
+    } catch (error) {
+      // Catch any unexpected errors
+      console.error('❌ Create message error:', {
+        timestamp: new Date().toISOString(),
+        userId: req.userId,
+        groupID: req.body?.groupID,
+        messageID: req.body?.messageID,
+        error: error instanceof Error ? error.message : 'Unknown error',
+        stack: error instanceof Error ? error.stack : undefined,
+      });
+
+      res.status(500).json({
+        error: 'InternalServerError',
+        message: 'Failed to create message. Please try again.',
+      });
+    }
+  }
+);
+
+/**
+ * ============================================================================
+ * GET /groups/:groupId/messages - List All Messages (Task #23)
+ * ============================================================================
+ */
+
+/**
+ * Success Response Interface for GET /groups/:groupId/messages
+ *
+ * Returns all messages in a group with presigned GET URLs for audio playback.
+ */
+interface GetMessagesSuccessResponse {
+  messages: Array<{
+    messageID: string;
+    senderID: string;
+    senderPhoneNumber: string;
+    duration: number;
+    timestamp: string;
+    expiresAt: string;
+    playedBy: string[];
+    audioUrl: string;
+  }>;
+}
+
+/**
+ * GET /groups/:groupId/messages
+ *
+ * Returns all messages in a group, sorted chronologically (newest first).
+ * Excludes expired messages and populates sender details.
+ * Generates presigned GET URLs for audio playback.
+ *
+ * Flow:
+ * 1. Extract groupID from URL params
+ * 2. Find group by groupID
+ * 3. Verify group exists AND user is a member
+ * 4. Query messages:
+ *    - groupID matches
+ *    - expiresAt > now (exclude expired)
+ *    - Sort by timestamp descending (newest first)
+ * 5. Batch populate sender phone numbers
+ * 6. Generate presigned GET URLs for all messages
+ * 7. Return array of messages
+ *
+ * URL Parameters:
+ * - groupId: The groupID (UUID) of the group
+ *
+ * Success Response (200):
+ * ```json
+ * {
+ *   "messages": [
+ *     {
+ *       "messageID": "uuid",
+ *       "senderID": "uuid",
+ *       "senderPhoneNumber": "+1234567890",
+ *       "duration": 45,
+ *       "timestamp": "2025-11-16T...",
+ *       "expiresAt": "2025-11-18T...",
+ *       "playedBy": ["user-id-1"],
+ *       "audioUrl": "https://s3-presigned-get-url..."
+ *     }
+ *   ]
+ * }
+ * ```
+ *
+ * Error Responses:
+ * - 401 Unauthorized: Invalid or missing JWT token (handled by authMiddleware)
+ * - 404 Not Found: Group doesn't exist OR user not a member
+ * - 500 Internal Server Error: Database error or S3 error
+ *
+ * Security:
+ * - Requires valid JWT token (authMiddleware)
+ * - Only group members can view messages
+ * - Returns 404 for unauthorized access (privacy-first design)
+ * - Presigned URLs expire after 60 minutes
+ *
+ * Performance:
+ * - Uses indexed query on (groupID, timestamp) for fast lookup
+ * - Batch fetches sender phone numbers (single query)
+ * - Parallel generation of presigned URLs
+ *
+ * Future Enhancements:
+ * - Add pagination support for large groups
+ * - Add lastMessageID cursor-based pagination
+ */
+router.get(
+  '/groups/:groupId/messages',
+  authMiddleware,
+  async (req: Request, res: Response<GetMessagesSuccessResponse | MessageErrorResponse>) => {
+    try {
+      const userId = req.userId!; // Guaranteed by authMiddleware
+      const { groupId: groupID } = req.params;
+
+      // Step 1: Find group by groupID
+      const group = await Group.findOne({ groupID });
+
+      // Step 2: Verify group exists
+      if (!group) {
+        console.error('❌ Get messages failed: Group not found', {
+          timestamp: new Date().toISOString(),
+          userId,
+          groupID,
+        });
+
+        res.status(404).json({
+          error: 'NotFound',
+          message: 'Group not found',
+        });
+        return;
+      }
+
+      // Step 3: Verify user is a member of the group
+      if (!isUserMemberOfGroup(group, userId)) {
+        console.error('❌ Get messages failed: User is not a member', {
+          timestamp: new Date().toISOString(),
+          userId,
+          groupID,
+        });
+
+        // Return 404 instead of 403 to avoid leaking group existence
+        res.status(404).json({
+          error: 'NotFound',
+          message: 'Group not found',
+        });
+        return;
+      }
+
+      // Step 4: Query messages (exclude expired)
+      const messages = await VoiceMessage.find({
+        groupID,
+        expiresAt: { $gt: new Date() }, // Exclude expired messages
+      }).sort({ timestamp: -1 }); // Newest first (chat UI convention)
+
+      // Step 5: If no messages found, return empty array
+      if (messages.length === 0) {
+        console.log('✅ Messages retrieved (empty):', {
+          timestamp: new Date().toISOString(),
+          userId,
+          groupID,
+          messageCount: 0,
+        });
+
+        res.status(200).json({
+          messages: [],
+        });
+        return;
+      }
+
+      // Step 6-7: Format messages with presigned URLs and sender details
+      const formattedMessages = await formatMessagesWithAudioUrls(messages);
+
+      console.log('✅ Messages retrieved:', {
+        timestamp: new Date().toISOString(),
+        userId,
+        groupID,
+        messageCount: messages.length,
+      });
+
+      // Step 8: Return formatted messages (without groupID - client already knows it)
+      res.status(200).json({
+        messages: formattedMessages.map((msg) => ({
+          messageID: msg.messageID,
+          senderID: msg.senderID,
+          senderPhoneNumber: msg.senderPhoneNumber,
+          duration: msg.duration,
+          timestamp: msg.timestamp,
+          expiresAt: msg.expiresAt,
+          playedBy: msg.playedBy,
+          audioUrl: msg.audioUrl,
+        })),
+      });
+    } catch (error) {
+      // Catch any unexpected errors
+      console.error('❌ Get messages error:', {
+        timestamp: new Date().toISOString(),
+        userId: req.userId,
+        groupID: req.params.groupId,
+        error: error instanceof Error ? error.message : 'Unknown error',
+        stack: error instanceof Error ? error.stack : undefined,
+      });
+
+      res.status(500).json({
+        error: 'InternalServerError',
+        message: 'Failed to retrieve messages. Please try again.',
+      });
+    }
+  }
+);
+
+/**
+ * ============================================================================
+ * GET /groups/:groupId/unheard - Play All Feature (Task #24)
+ * ============================================================================
+ */
+
+/**
+ * Success Response Interface for GET /groups/:groupId/unheard
+ *
+ * Returns unheard messages for the Play All feature.
+ * Same format as GET /groups/:groupId/messages.
+ */
+interface GetUnheardMessagesSuccessResponse {
+  messages: Array<{
+    messageID: string;
+    senderID: string;
+    senderPhoneNumber: string;
+    duration: number;
+    timestamp: string;
+    expiresAt: string;
+    playedBy: string[];
+    audioUrl: string;
+  }>;
+}
+
+/**
+ * GET /groups/:groupId/unheard
+ *
+ * Returns messages the user hasn't played yet (Play All feature).
+ * Excludes messages user sent themselves and expired messages.
+ * Sorted chronologically (oldest first) for sequential playback.
+ *
+ * Flow:
+ * 1. Extract groupID from URL params
+ * 2. Find group by groupID
+ * 3. Verify group exists AND user is a member
+ * 4. Query messages:
+ *    - groupID matches
+ *    - playedBy array doesn't contain userId (user hasn't played it)
+ *    - senderID !== userId (exclude own messages)
+ *    - expiresAt > now (not expired)
+ *    - Sort by timestamp ascending (oldest first)
+ * 5. Batch populate sender phone numbers
+ * 6. Generate presigned GET URLs for all messages
+ * 7. Return array of unheard messages
+ *
+ * URL Parameters:
+ * - groupId: The groupID (UUID) of the group
+ *
+ * Success Response (200):
+ * ```json
+ * {
+ *   "messages": [
+ *     {
+ *       "messageID": "uuid",
+ *       "senderID": "uuid",
+ *       "senderPhoneNumber": "+1234567890",
+ *       "duration": 45,
+ *       "timestamp": "2025-11-16T...",
+ *       "expiresAt": "2025-11-18T...",
+ *       "playedBy": ["other-user-id"],
+ *       "audioUrl": "https://s3-presigned-get-url..."
+ *     }
+ *   ]
+ * }
+ * ```
+ *
+ * Error Responses:
+ * - 401 Unauthorized: Invalid or missing JWT token (handled by authMiddleware)
+ * - 404 Not Found: Group doesn't exist OR user not a member
+ * - 500 Internal Server Error: Database error or S3 error
+ *
+ * Security:
+ * - Requires valid JWT token (authMiddleware)
+ * - Only group members can view messages
+ * - Returns 404 for unauthorized access (privacy-first design)
+ * - Presigned URLs expire after 60 minutes
+ *
+ * Performance:
+ * - Uses indexed query on (groupID, playedBy) for fast lookup
+ * - Batch fetches sender phone numbers (single query)
+ * - Parallel generation of presigned URLs
+ *
+ * Use Case:
+ * - "Play All" button in mobile app
+ * - User taps "Play All" to catch up on unheard messages
+ * - Messages play in chronological order (oldest → newest)
+ * - User's own messages are excluded (no need to hear yourself)
+ */
+router.get(
+  '/groups/:groupId/unheard',
+  authMiddleware,
+  async (req: Request, res: Response<GetUnheardMessagesSuccessResponse | MessageErrorResponse>) => {
+    try {
+      const userId = req.userId!; // Guaranteed by authMiddleware
+      const { groupId: groupID } = req.params;
+
+      // Step 1: Find group by groupID
+      const group = await Group.findOne({ groupID });
+
+      // Step 2: Verify group exists
+      if (!group) {
+        console.error('❌ Get unheard messages failed: Group not found', {
+          timestamp: new Date().toISOString(),
+          userId,
+          groupID,
+        });
+
+        res.status(404).json({
+          error: 'NotFound',
+          message: 'Group not found',
+        });
+        return;
+      }
+
+      // Step 3: Verify user is a member of the group
+      if (!isUserMemberOfGroup(group, userId)) {
+        console.error('❌ Get unheard messages failed: User is not a member', {
+          timestamp: new Date().toISOString(),
+          userId,
+          groupID,
+        });
+
+        // Return 404 instead of 403 to avoid leaking group existence
+        res.status(404).json({
+          error: 'NotFound',
+          message: 'Group not found',
+        });
+        return;
+      }
+
+      // Step 4: Query unheard messages
+      const messages = await VoiceMessage.find({
+        groupID,
+        playedBy: { $ne: userId }, // User hasn't played it yet
+        senderID: { $ne: userId }, // Exclude own messages
+        expiresAt: { $gt: new Date() }, // Not expired
+      }).sort({ timestamp: 1 }); // Oldest first (play in order)
+
+      // Step 5: If no unheard messages, return empty array
+      if (messages.length === 0) {
+        console.log('✅ Unheard messages retrieved (empty):', {
+          timestamp: new Date().toISOString(),
+          userId,
+          groupID,
+          unheardCount: 0,
+        });
+
+        res.status(200).json({
+          messages: [],
+        });
+        return;
+      }
+
+      // Step 6-7: Format messages with presigned URLs and sender details
+      const formattedMessages = await formatMessagesWithAudioUrls(messages);
+
+      console.log('✅ Unheard messages retrieved:', {
+        timestamp: new Date().toISOString(),
+        userId,
+        groupID,
+        unheardCount: messages.length,
+      });
+
+      // Step 8: Return formatted messages
+      res.status(200).json({
+        messages: formattedMessages.map((msg) => ({
+          messageID: msg.messageID,
+          senderID: msg.senderID,
+          senderPhoneNumber: msg.senderPhoneNumber,
+          duration: msg.duration,
+          timestamp: msg.timestamp,
+          expiresAt: msg.expiresAt,
+          playedBy: msg.playedBy,
+          audioUrl: msg.audioUrl,
+        })),
+      });
+    } catch (error) {
+      // Catch any unexpected errors
+      console.error('❌ Get unheard messages error:', {
+        timestamp: new Date().toISOString(),
+        userId: req.userId,
+        groupID: req.params.groupId,
+        error: error instanceof Error ? error.message : 'Unknown error',
+        stack: error instanceof Error ? error.stack : undefined,
+      });
+
+      res.status(500).json({
+        error: 'InternalServerError',
+        message: 'Failed to retrieve unheard messages. Please try again.',
+      });
+    }
+  }
+);
+
+/**
+ * ============================================================================
+ * PUT /messages/:id/played - Mark Message as Played (Task #25)
+ * ============================================================================
+ */
+
+/**
+ * Success Response Interface for PUT /messages/:id/played
+ *
+ * Simple success confirmation for marking a message as played.
+ */
+interface MarkPlayedSuccessResponse {
+  success: true;
+}
+
+/**
+ * PUT /messages/:id/played
+ *
+ * Marks a message as played by adding the user's ID to the playedBy array.
+ * This operation is idempotent - calling it multiple times has the same effect.
+ *
+ * Flow:
+ * 1. Extract messageID from URL params
+ * 2. Find message by messageID
+ * 3. Verify message exists
+ * 4. Find group by message.groupID
+ * 5. Verify user is a member of the group
+ * 6. Add userId to playedBy array (using $addToSet for idempotency)
+ * 7. Return success response
+ *
+ * URL Parameters:
+ * - id: The messageID (UUID) of the message to mark as played
+ *
+ * Success Response (200):
+ * ```json
+ * {
+ *   "success": true
+ * }
+ * ```
+ *
+ * Error Responses:
+ * - 401 Unauthorized: Invalid or missing JWT token (handled by authMiddleware)
+ * - 404 Not Found: Message doesn't exist OR user not a member of the group
+ * - 500 Internal Server Error: Database error
+ *
+ * Security:
+ * - Requires valid JWT token (authMiddleware)
+ * - Only group members can mark messages as played
+ * - Returns 404 for unauthorized access (privacy-first design)
+ *
+ * Idempotency:
+ * - Uses MongoDB $addToSet to avoid duplicate entries
+ * - Calling this endpoint multiple times has the same effect as calling it once
+ * - Safe to retry on network failures
+ *
+ * Use Case:
+ * - Mobile app calls this when user finishes playing a message
+ * - Called automatically during "Play All" for each message
+ * - Updates unheard count for the group
+ */
+router.put(
+  '/messages/:id/played',
+  authMiddleware,
+  async (req: Request, res: Response<MarkPlayedSuccessResponse | MessageErrorResponse>) => {
+    try {
+      const userId = req.userId!; // Guaranteed by authMiddleware
+      const { id: messageID } = req.params;
+
+      // Step 1: Find message by messageID
+      const message = await VoiceMessage.findOne({ messageID });
+
+      // Step 2: Verify message exists
+      if (!message) {
+        console.error('❌ Mark played failed: Message not found', {
+          timestamp: new Date().toISOString(),
+          userId,
+          messageID,
+        });
+
+        res.status(404).json({
+          error: 'NotFound',
+          message: 'Message not found',
+        });
+        return;
+      }
+
+      // Step 3: Find group by message.groupID
+      const group = await Group.findOne({ groupID: message.groupID });
+
+      // Step 4: Verify group exists (should always exist if message exists)
+      if (!group) {
+        console.error('❌ Mark played failed: Group not found (data integrity issue)', {
+          timestamp: new Date().toISOString(),
+          userId,
+          messageID,
+          groupID: message.groupID,
+        });
+
+        res.status(404).json({
+          error: 'NotFound',
+          message: 'Group not found',
+        });
+        return;
+      }
+
+      // Step 5: Verify user is a member of the group
+      if (!isUserMemberOfGroup(group, userId)) {
+        console.error('❌ Mark played failed: User is not a member', {
+          timestamp: new Date().toISOString(),
+          userId,
+          messageID,
+          groupID: message.groupID,
+        });
+
+        // Return 404 instead of 403 to avoid leaking message existence
+        res.status(404).json({
+          error: 'NotFound',
+          message: 'Message not found',
+        });
+        return;
+      }
+
+      // Step 6: Add userId to playedBy array (idempotent with $addToSet)
+      await VoiceMessage.updateOne(
+        { messageID },
+        { $addToSet: { playedBy: userId } } // Only adds if not already present
+      );
+
+      console.log('✅ Message marked as played:', {
+        timestamp: new Date().toISOString(),
+        userId,
+        messageID,
+        groupID: message.groupID,
+      });
+
+      // Step 7: Return success response
+      res.status(200).json({
+        success: true,
+      });
+    } catch (error) {
+      // Catch any unexpected errors
+      console.error('❌ Mark played error:', {
+        timestamp: new Date().toISOString(),
+        userId: req.userId,
+        messageID: req.params.id,
+        error: error instanceof Error ? error.message : 'Unknown error',
+        stack: error instanceof Error ? error.stack : undefined,
+      });
+
+      res.status(500).json({
+        error: 'InternalServerError',
+        message: 'Failed to mark message as played. Please try again.',
       });
     }
   }
