@@ -55,9 +55,9 @@ const config: Config = {
   // Restore mocks between tests
   restoreMocks: true,
 
-  // Transform TypeScript files with ts-jest
+  // Transform TypeScript and JavaScript files with ts-jest
   transform: {
-    '^.+\\.ts$': [
+    '^.+\\.(ts|js)$': [
       'ts-jest',
       {
         tsconfig: {
