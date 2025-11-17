@@ -353,19 +353,26 @@ This breakdown organizes ~60-70 hours of work into 7 phases. Tasks are sized at 
 
 ### Authentication Screens - ~3 hours
 
-- [ ] **#42: Create LoginScreen** (1.5 hours)
+- [x] **#42: Create LoginScreen** (1.5 hours)
   - Dependencies: Firebase auth service, React Navigation
   - Blocks: User onboarding
   - Steps: Phone number input with validation, send code button, loading states, error handling, navigate to verification on success
   - Deliverable: Login screen
   - Files: src/screens/auth/LoginScreen.tsx
+  - ✅ **Completed:** Material Design UI with React Native Paper, E.164 validation, Firebase SMS integration
 
-- [ ] **#43: Create PhoneVerificationScreen** (1.5 hours)
+- [x] **#43: Create PhoneVerificationScreen** (1.5 hours)
   - Dependencies: Firebase auth service, auth store
   - Blocks: Auth completion
   - Steps: 6-digit code input, verify button, exchange Firebase token for JWT, save to secure storage, update auth store, navigate to groups
   - Deliverable: Verification screen
   - Files: src/screens/auth/PhoneVerificationScreen.tsx
+  - ✅ **Completed:** 6-digit code input, Firebase token exchange, JWT storage, auth store integration
+  - ⚠️ **Testing Note:** Firebase Phone Auth crashes in iOS Simulator (known limitation). Full E2E testing requires:
+    - Physical device with code signing configured
+    - Backend running (localhost:3000)
+    - **TODO:** Fix bundle ID mismatch in Xcode (change from `com.kylewchu.afterthetone` to `com.kylechu.att` to match app.json and Firebase config)
+  - 📱 **Testing Available After:** Task #44 (React Navigation) for complete auth flow testing on device
 
 ---
 
@@ -373,12 +380,22 @@ This breakdown organizes ~60-70 hours of work into 7 phases. Tasks are sized at 
 
 ### Navigation & Groups Screens - ~5 hours
 
-- [ ] **#44: Setup React Navigation** (1 hour)
-  - Dependencies: React Navigation installed
-  - Blocks: All screen navigation
-  - Steps: Create stack navigator, configure auth flow vs main flow, setup screen options, add deep linking configuration
-  - Deliverable: Navigation configured
-  - Files: src/navigation/AppNavigator.tsx
+- [x] **#44: Setup React Navigation** (1 hour)
+  - ✅ **Completed:** React Navigation fully configured with Auth and Main stacks
+  - **Features:**
+    - Created AppNavigator with RootNavigator that auto-switches between Auth and Main stacks based on `isAuthenticated` state
+    - Auth stack: Login → PhoneVerification screens with proper param passing
+    - Main stack: Home screen (ready for GroupList, CreateGroup, GroupChat, etc.)
+    - Deep linking configured with `afterthetone://` scheme
+    - Updated all screens to use React Navigation hooks (useNavigation, useRoute)
+    - Removed manual navigation state machine from App.tsx
+  - **Files:**
+    - src/navigation/AppNavigator.tsx (new)
+    - src/screens/auth/LoginScreen.tsx (updated to use navigation)
+    - src/screens/auth/PhoneVerificationScreen.tsx (updated to use navigation)
+    - App.tsx (simplified to use AppNavigator)
+  - ✅ **TypeScript:** Compilation passes with no errors
+  - 📱 **Testing:** Full E2E testing available on physical device (Firebase Phone Auth limitation in simulator)
 
 - [ ] **#45: Create Zustand group store** (30 min)
   - Dependencies: API client

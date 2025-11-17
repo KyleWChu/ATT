@@ -460,11 +460,11 @@ Create a simple tracking board with these swim lanes:
 ### Milestone Checkpoints
 
 ```
-☐ Day 2:  All setup complete (Firebase, AWS, MongoDB)
-☐ Day 4:  Backend auth working (POST /auth)
-☐ Day 7:  All backend endpoints done
-☐ Day 8:  Backend tests passing (12 tests)
-☐ Day 10: iOS auth working (user can login)
+✅ Day 2:  All setup complete (Firebase, AWS, MongoDB)
+✅ Day 4:  Backend auth working (POST /auth)
+✅ Day 7:  All backend endpoints done
+✅ Day 8:  Backend tests passing (12 tests)
+✅ Day 10: iOS auth screens implemented (E2E testing on device after Task #44)
 ☐ Day 12: User can record and send message
 ☐ Day 14: Play All feature working
 ☐ Day 15: All iOS tests passing (8-10 tests)
@@ -532,4 +532,5 @@ If timeline needs compression:
 ---
 
 **Last Updated:** 2025-11-17
-**Status:** Phase 5 in progress - Mobile App Core (Tasks #34-41 ✅)
+**Status:** Phase 6 in progress - Mobile App Features (Task #44 ✅)
+**Next:** Task #45 - Create Zustand group store

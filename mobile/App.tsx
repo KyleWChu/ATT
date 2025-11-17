@@ -1,82 +1,160 @@
+/**
+ * App.tsx - Main Application Entry Point
+ *
+ * Updated for Task #44: React Navigation
+ *
+ * Features:
+ * - Setup React Native Track Player for audio playback
+ * - Setup React Native Paper theme provider
+ * - Load stored auth state on startup
+ * - React Navigation with Auth and Main stacks
+ * - Auto-switch between stacks based on auth state
+ */
+
 import React, { useEffect, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, Text, View, ActivityIndicator } from 'react-native';
+import { StyleSheet, View, ActivityIndicator } from 'react-native';
+import { Provider as PaperProvider, Text } from 'react-native-paper';
 import TrackPlayer from 'react-native-track-player';
+import firebase from '@react-native-firebase/app';
+
+// Navigation
+import AppNavigator from './src/navigation/AppNavigator';
+
+// Services
 import { PlaybackService } from './src/services/playback-service';
+import { registerUnauthorizedHandler } from './src/services/api';
+
+// Store
+import { useAuthStore } from './src/stores/authStore';
+
+// ═════════════════════════════════════════════════════════════════════════════
+// APP COMPONENT
+// ═════════════════════════════════════════════════════════════════════════════
 
 export default function App() {
-  const [isPlayerReady, setIsPlayerReady] = useState(false);
+  // ─────────────────────────────────────────────────────────────────────────
+  // STATE
+  // ─────────────────────────────────────────────────────────────────────────
 
+  const [isReady, setIsReady] = useState(false);
+
+  // Auth store
+  const { loadStoredAuth, handleUnauthorized } = useAuthStore();
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // EFFECTS
+  // ─────────────────────────────────────────────────────────────────────────
+
+  /**
+   * Initialize app on mount
+   * 1. Initialize Firebase
+   * 2. Setup Track Player for audio playback
+   * 3. Register unauthorized handler for API
+   * 4. Load stored auth state
+   */
   useEffect(() => {
-    // Setup track player for audio playback
-    const setupPlayer = async () => {
+    const initializeApp = async () => {
       try {
+        // ───────────────────────────────────────────────────────────────────
+        // STEP 1: Initialize Firebase
+        // ───────────────────────────────────────────────────────────────────
+        // Manually initialize Firebase with config (plist auto-init not working)
+        try {
+          // Check if already initialized
+          if (firebase.apps.length === 0) {
+            console.log('[App] Initializing Firebase manually...');
+            await firebase.initializeApp({
+              apiKey: 'AIzaSyDdRJOojpauC1XLSl1f5LK6uGGi334akBE',
+              appId: '1:135420294860:ios:f8cc29ffe326a0f504b469',
+              projectId: 'att-voice-messaging-793d8',
+              storageBucket: 'att-voice-messaging-793d8.firebasestorage.app',
+              messagingSenderId: '135420294860',
+              databaseURL: 'https://att-voice-messaging-793d8-default-rtdb.firebaseio.com',
+            });
+            console.log('[App] Firebase initialized successfully');
+          } else {
+            console.log('[App] Firebase already initialized');
+          }
+        } catch (error) {
+          console.error('[App] Firebase initialization failed:', error);
+          throw error;
+        }
+
+        // ───────────────────────────────────────────────────────────────────
+        // STEP 2: Setup Track Player
+        // ───────────────────────────────────────────────────────────────────
+        console.log('[App] Setting up Track Player...');
         await TrackPlayer.setupPlayer();
         await TrackPlayer.registerPlaybackService(() => PlaybackService);
-        setIsPlayerReady(true);
+        console.log('[App] Track Player ready');
+
+        // ───────────────────────────────────────────────────────────────────
+        // STEP 3: Register unauthorized handler for API
+        // ───────────────────────────────────────────────────────────────────
+        registerUnauthorizedHandler(() => {
+          handleUnauthorized();
+        });
+
+        // ───────────────────────────────────────────────────────────────────
+        // STEP 4: Load stored auth state
+        // ───────────────────────────────────────────────────────────────────
+        console.log('[App] Loading stored auth state...');
+        await loadStoredAuth();
+        console.log('[App] Auth state loaded');
+
+        // Mark app as ready
+        setIsReady(true);
       } catch (error) {
-        console.error('Error setting up TrackPlayer:', error);
+        console.error('[App] Initialization error:', error);
+        // Still mark as ready to show login screen
+        setIsReady(true);
       }
     };
 
-    setupPlayer();
-
-    // Note: TrackPlayer.destroy() was removed in newer versions
-    // Cleanup happens automatically on app unmount
+    initializeApp();
   }, []);
 
-  if (!isPlayerReady) {
+  // ─────────────────────────────────────────────────────────────────────────
+  // RENDER
+  // ─────────────────────────────────────────────────────────────────────────
+
+  // Show loading screen during initialization
+  if (!isReady) {
     return (
-      <View style={styles.container}>
-        <ActivityIndicator size="large" />
-        <Text style={styles.loadingText}>Setting up audio...</Text>
-      </View>
+      <PaperProvider>
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" color="#6200ee" />
+          <Text style={styles.loadingText}>Setting up After the Tone...</Text>
+        </View>
+        <StatusBar style="auto" />
+      </PaperProvider>
     );
   }
 
+  // Show app with React Navigation
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>After the Tone</Text>
-      <Text style={styles.subtitle}>Voice Messaging MVP</Text>
-      <Text style={styles.info}>
-        ✅ React Native project configured{'\n'}
-        ✅ Audio libraries installed{'\n'}
-        ✅ Firebase SDK installed{'\n'}
-        {'\n'}
-        📝 Next: Run pod install on macOS{'\n'}
-        📝 Then: Add GoogleService-Info.plist
-      </Text>
+    <PaperProvider>
+      <AppNavigator />
       <StatusBar style="auto" />
-    </View>
+    </PaperProvider>
   );
 }
 
+// ═════════════════════════════════════════════════════════════════════════════
+// STYLES
+// ═════════════════════════════════════════════════════════════════════════════
+
 const styles = StyleSheet.create({
-  container: {
+  loadingContainer: {
     flex: 1,
     backgroundColor: '#fff',
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 20,
-  },
-  title: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    marginBottom: 8,
-  },
-  subtitle: {
-    fontSize: 16,
-    color: '#666',
-    marginBottom: 24,
-  },
-  info: {
-    fontSize: 14,
-    textAlign: 'center',
-    lineHeight: 22,
   },
   loadingText: {
-    marginTop: 12,
-    fontSize: 14,
+    marginTop: 16,
+    fontSize: 16,
     color: '#666',
   },
 });
