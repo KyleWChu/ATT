@@ -19,6 +19,10 @@ ENV['RCT_USE_PREBUILT_RNCORE'] ||= '1' if podfile_properties['ios.buildReactNati
 platform :ios, podfile_properties['ios.deploymentTarget'] || '15.1'
 
 prepare_react_native_project!
+
+# Required for React Native Firebase
+# - use_modular_headers! enables module maps for Objective-C dependencies
+# - use_frameworks! with :static linkage generates Swift headers while keeping static linking
 use_modular_headers!
 use_frameworks! :linkage => :static
 
@@ -60,9 +64,11 @@ target 'AftertheTone' do
     )
 
     # Fix for React Native Firebase with use_frameworks!
+    # Firebase pods (RNFB*) need to include React Native headers, which aren't modular.
+    # This setting allows non-modular includes in framework modules for Firebase pods only.
+    # See: mobile/SETUP.md for details on this build fix
     installer.pods_project.targets.each do |target|
       target.build_configurations.each do |config|
-        # Allow non-modular includes in framework modules for Firebase pods
         if target.name.start_with?('RNFB')
           config.build_settings['CLANG_ALLOW_NON_MODULAR_INCLUDES_IN_FRAMEWORK_MODULES'] = 'YES'
         end
