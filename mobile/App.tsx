@@ -19,9 +19,7 @@ import { StyleSheet, View, ActivityIndicator } from 'react-native';
 import { Provider as PaperProvider, Text } from 'react-native-paper';
 import TrackPlayer from 'react-native-track-player';
 import type { FirebaseAuthTypes } from '@react-native-firebase/auth';
-
-// Initialize Firebase (must be imported before using auth)
-import '@react-native-firebase/app';
+import firebase from '@react-native-firebase/app';
 
 // Services
 import { PlaybackService } from './src/services/playback-service';
@@ -68,15 +66,29 @@ export default function App() {
 
   /**
    * Initialize app on mount
-   * 1. Setup Track Player for audio playback
-   * 2. Register unauthorized handler for API
-   * 3. Load stored auth state
+   * 1. Initialize Firebase
+   * 2. Setup Track Player for audio playback
+   * 3. Register unauthorized handler for API
+   * 4. Load stored auth state
    */
   useEffect(() => {
     const initializeApp = async () => {
       try {
         // ───────────────────────────────────────────────────────────────────
-        // STEP 1: Setup Track Player
+        // STEP 1: Initialize Firebase
+        // ───────────────────────────────────────────────────────────────────
+        // Firebase should auto-initialize from GoogleService-Info.plist
+        // Access the default app to trigger initialization
+        try {
+          const app = firebase.app();
+          console.log('[App] Firebase initialized:', app.name);
+        } catch (error) {
+          console.error('[App] Firebase initialization failed:', error);
+          throw error;
+        }
+
+        // ───────────────────────────────────────────────────────────────────
+        // STEP 2: Setup Track Player
         // ───────────────────────────────────────────────────────────────────
         console.log('[App] Setting up Track Player...');
         await TrackPlayer.setupPlayer();
@@ -85,14 +97,14 @@ export default function App() {
         console.log('[App] Track Player ready');
 
         // ───────────────────────────────────────────────────────────────────
-        // STEP 2: Register unauthorized handler for API
+        // STEP 3: Register unauthorized handler for API
         // ───────────────────────────────────────────────────────────────────
         registerUnauthorizedHandler(() => {
           handleUnauthorized();
         });
 
         // ───────────────────────────────────────────────────────────────────
-        // STEP 3: Load stored auth state
+        // STEP 4: Load stored auth state
         // ───────────────────────────────────────────────────────────────────
         console.log('[App] Loading stored auth state...');
         const hasAuth = await loadStoredAuth();
