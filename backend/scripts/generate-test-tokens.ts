@@ -15,14 +15,14 @@ import jwt from 'jsonwebtoken';
 import { config } from '../src/config';
 
 interface TokenPayload {
-  userId: string;
+  userID: string; // Must match JWTPayload interface in src/services/jwt.ts
 }
 
 /**
  * Generate a JWT token for a test user
  */
 function generateTestToken(userId: string): string {
-  const payload: TokenPayload = { userId };
+  const payload: TokenPayload = { userID: userId }; // Use uppercase userID
   return jwt.sign(payload, config.jwt.secret, { expiresIn: '7d' });
 }
 
