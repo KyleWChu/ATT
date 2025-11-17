@@ -1,14 +1,26 @@
 /**
  * Environment Configuration
  *
- * Manages API base URLs for different environments.
+ * Dynamically loads API base URL based on environment variables.
  *
- * Usage:
- * - Development: Uses localhost for iOS simulator
- * - Staging: Point to staging server (future)
- * - Production: Point to production server (future)
+ * Environment Detection:
+ * - Reads from EXPO_PUBLIC_API_ENV environment variable
+ * - Defaults to 'development' if not set
  *
- * To switch environments, change the CURRENT_ENV constant.
+ * Local Development:
+ * - No .env file needed - defaults to localhost:3000
+ *
+ * Staging/Production:
+ * - Set EXPO_PUBLIC_API_ENV=staging or production
+ * - Optionally override URL with EXPO_PUBLIC_API_BASE_URL
+ *
+ * Example .env file (staging):
+ *   EXPO_PUBLIC_API_ENV=staging
+ *   EXPO_PUBLIC_API_BASE_URL=https://staging-api.afterthetone.com
+ *
+ * Example .env file (production):
+ *   EXPO_PUBLIC_API_ENV=production
+ *   EXPO_PUBLIC_API_BASE_URL=https://api.afterthetone.com
  */
 
 export type Environment = 'development' | 'staging' | 'production';
@@ -19,38 +31,60 @@ interface EnvironmentConfig {
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
+// ENVIRONMENT DETECTION
+// ═════════════════════════════════════════════════════════════════════════════
+
+/**
+ * Get current environment from environment variable
+ * Falls back to 'development' if not set
+ */
+function getCurrentEnvironment(): Environment {
+  const env = process.env.EXPO_PUBLIC_API_ENV as Environment | undefined;
+
+  if (env === 'staging' || env === 'production' || env === 'development') {
+    return env;
+  }
+
+  // Default to development for local testing
+  return 'development';
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
 // ENVIRONMENT CONFIGURATIONS
 // ═════════════════════════════════════════════════════════════════════════════
 
 const environments: Record<Environment, EnvironmentConfig> = {
   development: {
-    apiBaseUrl: 'http://localhost:3000',
+    apiBaseUrl: process.env.EXPO_PUBLIC_API_BASE_URL || 'http://localhost:3000',
     environment: 'development',
   },
   staging: {
-    apiBaseUrl: 'https://staging-api.afterthetone.com', // TODO: Replace with actual staging URL
+    apiBaseUrl: process.env.EXPO_PUBLIC_API_BASE_URL || 'https://staging-api.afterthetone.com',
     environment: 'staging',
   },
   production: {
-    apiBaseUrl: 'https://api.afterthetone.com', // TODO: Replace with actual production URL
+    apiBaseUrl: process.env.EXPO_PUBLIC_API_BASE_URL || 'https://api.afterthetone.com',
     environment: 'production',
   },
 };
 
 // ═════════════════════════════════════════════════════════════════════════════
-// CURRENT ENVIRONMENT (Change this to switch environments)
-// ═════════════════════════════════════════════════════════════════════════════
-
-const CURRENT_ENV: Environment = 'development';
-
-// ═════════════════════════════════════════════════════════════════════════════
 // EXPORTED CONFIG
 // ═════════════════════════════════════════════════════════════════════════════
 
-export const config = environments[CURRENT_ENV];
+const currentEnv = getCurrentEnvironment();
+export const config = environments[currentEnv];
+
+// Log environment info on startup (only in development)
+if (__DEV__) {
+  console.log('[Environment]', {
+    environment: config.environment,
+    apiBaseUrl: config.apiBaseUrl,
+  });
+}
 
 /**
- * Helper function to check current environment
+ * Helper functions to check current environment
  */
 export const isDevelopment = () => config.environment === 'development';
 export const isStaging = () => config.environment === 'staging';
