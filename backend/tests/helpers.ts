@@ -7,7 +7,6 @@
 
 import request from 'supertest';
 import { Application } from 'express';
-import { User } from '../src/models/User';
 import { Group } from '../src/models/Group';
 import { VoiceMessage } from '../src/models/VoiceMessage';
 
@@ -198,13 +197,13 @@ export async function cleanupTestData() {
  * console.log(user.phoneNumber); // '+1234567890'
  */
 export function getTestUser(token: string) {
-  const userMap: Record<string, typeof TEST_USERS.USER_1> = {
+  const userMap = {
     'test-user-1': TEST_USERS.USER_1,
     'test-user-2': TEST_USERS.USER_2,
     'test-user-3': TEST_USERS.USER_3,
-  };
+  } as const;
 
-  return userMap[token];
+  return userMap[token as keyof typeof userMap];
 }
 
 /**
