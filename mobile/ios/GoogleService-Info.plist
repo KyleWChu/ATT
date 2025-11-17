@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<!--
+  ⚠️ PLACEHOLDER FILE ⚠️
+
+  This is a placeholder for the actual GoogleService-Info.plist file.
+
+  To complete the Firebase setup, you need to:
+
+  1. Go to https://console.firebase.google.com/
+  2. Select your Firebase project: att-voice-messaging-793d8
+  3. Go to Project Settings (⚙️) → General tab
+  4. Scroll to "Your apps" → iOS app (com.kylewchu.afterthetone)
+  5. Download the actual GoogleService-Info.plist file
+  6. Replace this file with the downloaded one
+
+  Note: The bundle ID in Firebase should match: com.kylewchu.afterthetone
+
+  Without this file, Firebase authentication will NOT work!
+-->
+<dict>
+  <key>PLACEHOLDER</key>
+  <string>Replace this file with your actual GoogleService-Info.plist from Firebase Console</string>
+</dict>
+</plist>

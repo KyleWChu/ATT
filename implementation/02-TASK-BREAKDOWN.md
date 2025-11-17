@@ -288,26 +288,29 @@ This breakdown organizes ~60-70 hours of work into 7 phases. Tasks are sized at 
 
 ### Project Setup - ~3 hours
 
-- [ ] **#34: Create and setup React Native project** (2 hours)
+- [x] **#34: Create and setup React Native project** (2 hours)
   - Dependencies: Node.js 20, Xcode installed
   - Blocks: All mobile work
   - Steps: Create Expo app with TypeScript template, run `npx expo prebuild` to eject to bare workflow, configure app.json with bundle ID (com.kylewchu.afterthetone), install dependencies (React Navigation, Zustand)
   - Deliverable: Bare React Native project ready
-  - Files: App.tsx, app.json, package.json, ios/, android/
+  - Files: App.tsx, app.json, package.json, mobile/ios/, mobile/src/
+  - ✅ **Completed:** React Native project created in `mobile/` directory, ejected to bare workflow, configured with bundle ID and deep linking
 
-- [ ] **#35: Install and configure audio libraries** (45 min)
+- [x] **#35: Install and configure audio libraries** (45 min)
   - Dependencies: Bare React Native project
   - Blocks: Audio features
   - Steps: Install react-native-track-player and react-native-audio-recorder-player, run `npx pod-install`, configure track-player playback service, add background audio capabilities to iOS
   - Deliverable: Audio libraries configured
-  - Files: playback-service.ts, ios/VoiceApp/Info.plist (background modes)
+  - Files: src/services/playback-service.ts, mobile/ios/AftertheTone/Info.plist (background modes)
+  - ✅ **Completed:** Audio libraries installed, playback service configured, background audio modes added to Info.plist. **Note:** Pod install must be run locally on macOS
 
-- [ ] **#36: Setup Firebase SDK and configure** (45 min)
+- [x] **#36: Setup Firebase SDK and configure** (45 min)
   - Dependencies: React Native project, Firebase plist
   - Blocks: Firebase authentication
   - Steps: Install @react-native-firebase/app and @react-native-firebase/auth, add GoogleService-Info.plist to ios/, run `npx pod-install`, configure Firebase in App.tsx
   - Deliverable: Firebase configured
-  - Files: GoogleService-Info.plist, App.tsx
+  - Files: mobile/ios/GoogleService-Info.plist, App.tsx
+  - ✅ **Completed:** Firebase SDK packages installed, placeholder GoogleService-Info.plist created, Firebase initialization added to App.tsx. **Action Required:** Replace placeholder plist with actual file from Firebase Console and run pod install locally
 
 ### Data Models (TypeScript) - ~30 min
 

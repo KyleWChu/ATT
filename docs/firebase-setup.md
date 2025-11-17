@@ -83,36 +83,39 @@ FIREBASE_SERVICE_ACCOUNT_PATH=./credentials/firebase-service-account.json
 
 ---
 
-## iOS Configuration
+## Mobile App Configuration (React Native)
 
 ### App Registration
 
-**Bundle ID:** `com.kylechu.att`
-**App Nickname:** ATT Voice Messaging
-**Platform:** iOS
+**Bundle ID:** `com.kylewchu.afterthetone`
+**App Nickname:** After the Tone
+**Platform:** iOS (React Native - bare workflow)
 
 **Configuration File:**
 ```
-ios/Resources/GoogleService-Info.plist
+mobile/ios/GoogleService-Info.plist
 ```
 
 **Security:**
 - File is gitignored and will NOT be committed to repository
 - Contains Firebase API keys and project configuration
-- Required for Firebase SDK initialization in iOS app
+- Required for Firebase SDK initialization in React Native app
 
 **How to Re-download:**
 1. Go to [Firebase Console](https://console.firebase.google.com/)
 2. Select project: `att-voice-messaging-793d8`
 3. Go to Project Settings (⚙️) → General tab
-4. Scroll to "Your apps" → iOS app (com.kylechu.att)
+4. Scroll to "Your apps" → iOS app (com.kylewchu.afterthetone)
 5. Click "GoogleService-Info.plist" to download
-6. Place in `ios/Resources/`
+6. Place in `mobile/ios/` and replace the placeholder file
 
-**Next Steps (Task #35):**
-- Add `GoogleService-Info.plist` to Xcode project
-- Include in app target
-- Initialize Firebase in `VoiceAppApp.swift`
+**Setup Status (Tasks #34-36):**
+- ✅ React Native project created with Expo + TypeScript
+- ✅ Ejected to bare workflow (npx expo prebuild)
+- ✅ Firebase SDK packages installed (@react-native-firebase/app, @react-native-firebase/auth)
+- ✅ Placeholder GoogleService-Info.plist created with instructions
+- ⏳ Waiting for actual GoogleService-Info.plist file (download from Firebase Console)
+- ⏳ Pod install required (run locally on macOS: `cd mobile/ios && pod install`)
 
 ---
 
@@ -145,10 +148,9 @@ ATT/
 │   │   └── firebase-service-account.json    # ❌ Gitignored (sensitive)
 │   └── .env.example                         # ✅ Tracked (template)
 │
-├── ios/
-│   └── Resources/
-│       ├── README.md                        # ✅ Tracked
-│       └── GoogleService-Info.plist         # ❌ Gitignored (sensitive)
+├── mobile/
+│   └── ios/
+│       └── GoogleService-Info.plist         # ⚠️ Placeholder (replace with actual)
 │
 └── docs/
     └── firebase-setup.md                    # ✅ This file
