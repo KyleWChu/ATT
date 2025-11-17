@@ -254,28 +254,28 @@ This breakdown organizes ~60-70 hours of work into 7 phases. Tasks are sized at 
   - Deliverable: Test infrastructure ready
   - Files: jest.config.js, tests/setup.ts, tests/helpers.ts
 
-- [ ] **#30: Write authentication tests (2 tests)** (1 hour)
+- [x] **#30: Write authentication tests (2 tests)** (1 hour)
   - Dependencies: Test setup, POST /auth endpoint
   - Blocks: None
   - Steps: Test successful auth with valid Firebase token, test rejection of invalid token
   - Deliverable: Auth tests passing
   - Files: tests/auth.test.ts
 
-- [ ] **#31: Write group management tests (3 tests)** (1 hour)
+- [x] **#31: Write group management tests (3 tests)** (1 hour)
   - Dependencies: Test setup, Groups endpoints
   - Blocks: None
   - Steps: Test create group, list groups for user, add members to group
   - Deliverable: Group tests passing
   - Files: tests/groups.test.ts
 
-- [ ] **#32: Write voice message tests (4 tests)** (1.5 hours)
+- [x] **#32: Write voice message tests (4 tests)** (1.5 hours)
   - Dependencies: Test setup, Messages endpoints
   - Blocks: None
   - Steps: Test get presigned URL, create message, list messages, mark as played
   - Deliverable: Message tests passing
   - Files: tests/messages.test.ts
 
-- [ ] **#33: Write Play All tests (3 tests)** (1.5 hours)
+- [x] **#33: Write Play All tests (3 tests)** (1.5 hours)
   - Dependencies: Test setup, Play All endpoint
   - Blocks: None
   - Steps: Test unheard messages returned, played messages excluded, expired messages excluded
