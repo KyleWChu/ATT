@@ -41,11 +41,13 @@ yarn-error.*
 
 # iOS
 /ios/Pods/
-/ios/**/*.xcworkspace/xcuserdata/
+/ios/**/*.xcworkspace/
+/ios/**/*.xcuserdata/
 /ios/**/*.xcodeproj/xcuserdata/
-/ios/**/*.xcodeproj/project.xcworkspace/xcuserdata/
+/ios/**/*.xcodeproj/project.xcworkspace/
 /ios/build/
 /ios/.xcode.env.local
+/ios/DerivedData/
 
 # Android
 /android/app/build/
