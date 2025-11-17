@@ -247,7 +247,7 @@ This breakdown organizes ~60-70 hours of work into 7 phases. Tasks are sized at 
 
 ### Integration Tests - ~4 hours
 
-- [ ] **#29: Setup Jest and Supertest** (1 hour)
+- [x] **#29: Setup Jest and Supertest** (1 hour)
   - Dependencies: Backend code complete
   - Blocks: All tests
   - Steps: Install dependencies, configure jest.config.js, setup test database, create test helpers
