@@ -396,28 +396,28 @@ This breakdown organizes ~60-70 hours of work into 7 phases. Tasks are sized at 
   - ✅ **E2E Tested:** Complete auth flow tested on physical device - automatic navigation from Login → Verification → Home works perfectly
   - 📚 **Documentation:** Created comprehensive testing guides (QUICK_START.md, TESTING_GUIDE.md, SETUP_CHECKLIST.md)
 
-- [ ] **#45: Create Zustand group store** (30 min)
+- [x] **#45: Create Zustand group store** (30 min)
   - Dependencies: API client
   - Blocks: Group state management
   - Steps: Create groupStore with fetchGroups, createGroup, currentGroup state
   - Deliverable: Group store
   - Files: src/stores/groupStore.ts
 
-- [ ] **#46: Create GroupListScreen** (1.5 hours)
+- [x] **#46: Create GroupListScreen** (1.5 hours)
   - Dependencies: Group store, navigation
   - Blocks: Main navigation
   - Steps: Fetch and display groups using FlatList, show unheard count badge, navigation to group chat, create group button, pull to refresh
   - Deliverable: Group list screen
   - Files: src/screens/groups/GroupListScreen.tsx
 
-- [ ] **#47: Create CreateGroupScreen** (1 hour)
+- [x] **#47: Create CreateGroupScreen** (1 hour)
   - Dependencies: Group store
   - Blocks: Group creation
   - Steps: Group name input, add members (phone numbers in TextInput), create button, validation, navigate back on success
   - Deliverable: Create group screen
   - Files: src/screens/groups/CreateGroupScreen.tsx
 
-- [ ] **#48: Create GroupChatScreen** (1 hour)
+- [x] **#48: Create GroupChatScreen** (1 hour)
   - Dependencies: Group store, API client
   - Blocks: Message viewing
   - Steps: Display messages with FlatList, show sender phone and duration, Play All banner (if unheard > 0), record button, navigate to PlayAll and Recording screens
@@ -426,19 +426,21 @@ This breakdown organizes ~60-70 hours of work into 7 phases. Tasks are sized at 
 
 ### Audio Recording - ~3 hours
 
-- [ ] **#49: Implement audio recorder service** (1.5 hours)
+- [x] **#49: Implement audio recorder service** (1.5 hours)
   - Dependencies: react-native-audio-recorder-player installed
   - Blocks: Recording feature
   - Steps: Wrap audio recorder library, implement startRecording/stopRecording/cancelRecording, handle permissions (PermissionsAndroid/iOS), configure AAC/mono/32kbps, 5-min max duration
   - Deliverable: Audio recorder service
   - Files: src/services/audioRecorder.ts
+  - ✅ **Completed:** Full audio recorder service with recording (AAC/mono/32kbps), 5-min max duration, preview playback (play/pause/stop), permission handling, waveform amplitude metering
 
-- [ ] **#50: Create RecordingScreen** (1.5 hours)
+- [x] **#50: Create RecordingScreen** (1.5 hours)
   - Dependencies: Audio recorder service, API client
   - Blocks: Voice message sending
   - Steps: Modal screen, timer display, record/stop/cancel buttons, upload to S3 on stop (get presigned URL → upload → create message), loading state, error handling
   - Deliverable: Recording screen
-  - Files: src/screens/messages/RecordingScreen.tsx
+  - Files: src/screens/messages/RecordingScreen.tsx, mobile/ios/AftertheTone/Info.plist (NSMicrophoneUsageDescription), src/navigation/AppNavigator.tsx
+  - ✅ **Completed:** Modal recording screen with timer, waveform visualization, record/stop/cancel flow, preview playback, confirmation dialog, S3 upload integration, added to navigation stack with modal presentation
 
 ### Play All Feature - ~4 hours
 

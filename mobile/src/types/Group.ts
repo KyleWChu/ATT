@@ -43,6 +43,9 @@ export interface Group {
   /** Array of group members with populated user details */
   members: GroupMember[];
 
+  /** Number of unheard messages in this group for the current user (only returned by GET /groups) */
+  unheardCount?: number;
+
   /** ISO timestamp when group was created */
   createdAt: string;
 
@@ -52,11 +55,6 @@ export interface Group {
   // ═══════════════════════════════════════════════════════════════════════════
   // Potential future enhancement fields (not in backend yet):
   // ═══════════════════════════════════════════════════════════════════════════
-  // - unheardCount?: number
-  //     Number of unheard messages in this group for the current user
-  //     Could be added to GET /groups response to show badge counts
-  //     Currently client needs to call GET /groups/:groupId/unheard separately
-  //
   // - lastMessageTimestamp?: string
   //     ISO timestamp of the most recent message in the group
   //     Useful for sorting groups by activity
