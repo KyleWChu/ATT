@@ -24,18 +24,16 @@ export type AuthStackParamList = {
 };
 
 export type MainStackParamList = {
-  Home: undefined;
-  Recording: {
-    groupId: string;
-  };
-  // Future screens will be added here (GroupList, CreateGroup, GroupChat, PlayAll, etc.)
   Home: undefined; // Deprecated - will be removed after full migration
   GroupList: undefined;
   CreateGroup: undefined;
   GroupChat: {
     groupId: string;
   };
-  // Future screens: Recording, PlayAll (Tasks #50, #53)
+  Recording: {
+    groupId: string;
+  };
+  // Future screens: PlayAll (Task #53)
 };
 
 export type RootStackParamList = {
@@ -104,9 +102,8 @@ function MainNavigator() {
           headerShown: false,
         }}
       />
-      {/* Future screens: GroupList, CreateGroup, GroupChat, PlayAll */}
 
-      {/* Future screens: Recording, PlayAll (Tasks #50, #53) */}
+      {/* Future screens: PlayAll (Task #53) */}
     </MainStack.Navigator>
   );
 }
@@ -145,13 +142,11 @@ const linking: LinkingOptions<RootStackParamList> = {
       },
       Main: {
         screens: {
-          Home: 'home',
-          Recording: 'recording/:groupId',
-          // Future deep links will be added here
           GroupList: 'groups',
           CreateGroup: 'groups/create',
           GroupChat: 'groups/:groupId',
           Home: 'home', // Deprecated
+          Recording: 'recording/:groupId',
         },
       },
     },
