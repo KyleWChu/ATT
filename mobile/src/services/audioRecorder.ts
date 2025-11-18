@@ -12,11 +12,11 @@
  * - Real-time amplitude metering for waveform visualization
  *
  * Dependencies:
- * - react-native-audio-recorder-player v4.5.0
+ * - react-native-nitro-sound (replacement for deprecated react-native-audio-recorder-player)
  * - iOS: NSMicrophoneUsageDescription in Info.plist
  *
  * Library Separation:
- * - This service uses react-native-audio-recorder-player for recording + preview
+ * - This service uses react-native-nitro-sound for recording + preview
  * - react-native-track-player is reserved for Play All feature only
  */
 
@@ -27,7 +27,7 @@ import AudioRecorderPlayerModule, {
   AudioSourceAndroidType,
   PlayBackType,
   RecordBackType,
-} from 'react-native-audio-recorder-player';
+} from 'react-native-nitro-sound';
 import { Platform, PermissionsAndroid } from 'react-native';
 
 // ═════════════════════════════════════════════════════════════════════════════
