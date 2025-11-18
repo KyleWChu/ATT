@@ -9,6 +9,7 @@ import PhoneVerificationScreen from '../screens/auth/PhoneVerificationScreen';
 
 // Main Screens
 import HomeScreen from '../screens/HomeScreen';
+import PlayAllScreen from '../screens/messages/PlayAllScreen';
 import RecordingScreen from '../screens/messages/RecordingScreen';
 import GroupListScreen from '../screens/groups/GroupListScreen';
 import CreateGroupScreen from '../screens/groups/CreateGroupScreen';
@@ -24,6 +25,8 @@ export type AuthStackParamList = {
 };
 
 export type MainStackParamList = {
+  PlayAll: { groupId: string };
+  // Future screens will be added here (GroupList, CreateGroup, GroupChat, Recording, etc.)
   Home: undefined; // Deprecated - will be removed after full migration
   GroupList: undefined;
   CreateGroup: undefined;
@@ -95,6 +98,15 @@ function MainNavigator() {
         component={HomeScreen}
       />
       <MainStack.Screen
+        name="PlayAll"
+        component={PlayAllScreen}
+        options={{
+          headerShown: true,
+          title: 'Play All',
+          presentation: 'modal',
+        }}
+      />
+      {/* Future screens: GroupList, CreateGroup, GroupChat, Recording */}
         name="Recording"
         component={RecordingScreen}
         options={{
@@ -142,6 +154,8 @@ const linking: LinkingOptions<RootStackParamList> = {
       },
       Main: {
         screens: {
+          PlayAll: 'groups/:groupId/play-all',
+          // Future deep links will be added here
           GroupList: 'groups',
           CreateGroup: 'groups/create',
           GroupChat: 'groups/:groupId',
