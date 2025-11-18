@@ -98,10 +98,21 @@ class AudioRecorderService {
   private recordingStartTime: number = 0;
 
   constructor() {
-    this.audioRecorderPlayer = new AudioRecorderPlayer();
+    // Lazy initialization - create AudioRecorderPlayer on first use
+    // This avoids "constructor is not callable" error when native modules aren't ready yet
+    this.audioRecorderPlayer = null as any;
+  }
 
-    // Configure listener intervals (update every 100ms for smooth UI)
-    this.audioRecorderPlayer.setSubscriptionDuration(0.1);
+  /**
+   * Lazy initialize AudioRecorderPlayer
+   * Called on first use to ensure native modules are ready
+   */
+  private ensureInitialized(): void {
+    if (!this.audioRecorderPlayer) {
+      this.audioRecorderPlayer = new AudioRecorderPlayer();
+      // Configure listener intervals (update every 100ms for smooth UI)
+      this.audioRecorderPlayer.setSubscriptionDuration(0.1);
+    }
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -116,6 +127,7 @@ class AudioRecorderService {
    * @returns true if permission granted, false otherwise
    */
   async checkPermission(): Promise<boolean> {
+    this.ensureInitialized();
     try {
       if (Platform.OS === 'android') {
         // Android: Request RECORD_AUDIO permission
@@ -163,6 +175,7 @@ class AudioRecorderService {
     onProgress?: RecordingProgressCallback,
     onMaxDurationReached?: MaxDurationReachedCallback
   ): Promise<void> {
+    this.ensureInitialized();
     try {
       // ─────────────────────────────────────────────────────────────────────
       // STEP 1: Check permissions
@@ -266,6 +279,7 @@ class AudioRecorderService {
    * @throws Error if no active recording
    */
   async stopRecording(): Promise<RecordingResult> {
+    this.ensureInitialized();
     try {
       if (!this.isRecording) {
         throw new Error('No active recording to stop');
@@ -307,6 +321,7 @@ class AudioRecorderService {
    * @returns true if cancelled successfully
    */
   async cancelRecording(): Promise<boolean> {
+    this.ensureInitialized();
     try {
       if (!this.isRecording) {
         console.warn('[AudioRecorder] No active recording to cancel');
@@ -353,6 +368,7 @@ class AudioRecorderService {
    * @param onProgress - Callback for playback progress updates
    */
   async startPlayer(uri: string, onProgress?: PlaybackProgressCallback): Promise<void> {
+    this.ensureInitialized();
     try {
       console.log('[AudioRecorder] Starting playback:', uri);
 
@@ -396,6 +412,7 @@ class AudioRecorderService {
    * Pause playback
    */
   async pausePlayer(): Promise<void> {
+    this.ensureInitialized();
     try {
       if (!this.isPlaying) {
         console.warn('[AudioRecorder] No active playback to pause');
@@ -415,6 +432,7 @@ class AudioRecorderService {
    * Resume paused playback
    */
   async resumePlayer(): Promise<void> {
+    this.ensureInitialized();
     try {
       console.log('[AudioRecorder] Resuming playback...');
       await this.audioRecorderPlayer.resumePlayer();
@@ -429,6 +447,7 @@ class AudioRecorderService {
    * Stop playback
    */
   async stopPlayer(): Promise<void> {
+    this.ensureInitialized();
     try {
       console.log('[AudioRecorder] Stopping playback...');
       await this.audioRecorderPlayer.stopPlayer();
@@ -460,6 +479,7 @@ class AudioRecorderService {
    * Format milliseconds to MM:SS
    */
   formatDuration(milliseconds: number): string {
+    this.ensureInitialized();
     return this.audioRecorderPlayer.mmssss(Math.floor(milliseconds));
   }
 
