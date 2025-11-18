@@ -1081,4 +1081,226 @@ router.put(
   }
 );
 
+/**
+ * ╔══════════════════════════════════════════════════════════════════════════╗
+ * ║                     S3 PRESIGNED URL DIAGNOSTIC ENDPOINT                  ║
+ * ╚══════════════════════════════════════════════════════════════════════════╝
+ *
+ * GET /messages/diagnose-s3
+ *
+ * Tests S3 presigned URL generation and accessibility to diagnose 403 errors.
+ * Useful for debugging IAM permission issues and propagation delays.
+ *
+ * Query Parameters:
+ * - messageID (optional): Specific message to test. If not provided, uses most recent message.
+ * - groupID (optional): Filter by group when finding a message to test.
+ *
+ * Returns detailed diagnostics:
+ * - Presigned URL generation status
+ * - HTTP fetch attempt result
+ * - Status codes, headers, timing
+ * - Error details if any
+ *
+ * Use Case:
+ * - Debugging 403 Forbidden errors on S3 GET requests
+ * - Verifying IAM policy propagation after Terraform changes
+ * - Testing presigned URL expiry and accessibility
+ */
+router.get(
+  '/messages/diagnose-s3',
+  authMiddleware,
+  async (req: Request, res: Response) => {
+    const startTime = Date.now();
+    const userId = req.userId!;
+    const { messageID, groupID } = req.query;
+
+    try {
+      console.log('🔍 S3 Diagnostic started', {
+        timestamp: new Date().toISOString(),
+        userId,
+        messageID: messageID || 'auto-select',
+        groupID: groupID || 'any',
+      });
+
+      // Step 1: Find a message to test
+      let message;
+      if (messageID) {
+        message = await VoiceMessage.findOne({ messageID: messageID as string });
+      } else {
+        // Find most recent message, optionally filtered by group
+        const query: any = {};
+        if (groupID) {
+          query.groupID = groupID as string;
+        }
+        message = await VoiceMessage.findOne(query).sort({ timestamp: -1 }).limit(1);
+      }
+
+      if (!message) {
+        res.status(404).json({
+          success: false,
+          error: 'NoMessages',
+          message: 'No messages found to test. Record a message first.',
+          timestamp: new Date().toISOString(),
+        });
+        return;
+      }
+
+      // Step 2: Generate presigned GET URL
+      const urlGenerationStart = Date.now();
+      let presignedUrl: string;
+      try {
+        const { generatePresignedGetUrl } = await import('../services/s3');
+        presignedUrl = await generatePresignedGetUrl(message.audioKey);
+      } catch (urlError) {
+        const urlGenerationTime = Date.now() - urlGenerationStart;
+        res.status(500).json({
+          success: false,
+          error: 'UrlGenerationFailed',
+          message: 'Failed to generate presigned URL',
+          details: {
+            messageID: message.messageID,
+            audioKey: message.audioKey,
+            error: urlError instanceof Error ? urlError.message : 'Unknown error',
+            timing: {
+              urlGeneration: `${urlGenerationTime}ms`,
+              total: `${Date.now() - startTime}ms`,
+            },
+          },
+          timestamp: new Date().toISOString(),
+        });
+        return;
+      }
+      const urlGenerationTime = Date.now() - urlGenerationStart;
+
+      // Step 3: Test URL accessibility with HEAD request
+      const fetchStart = Date.now();
+      let fetchSuccess = false;
+      let fetchStatus: number | null = null;
+      let fetchError: string | null = null;
+      let contentLength: string | null = null;
+      let contentType: string | null = null;
+
+      try {
+        const response = await fetch(presignedUrl, {
+          method: 'HEAD', // Use HEAD to avoid downloading the entire file
+          redirect: 'manual', // Don't follow redirects automatically
+        });
+
+        fetchStatus = response.status;
+        fetchSuccess = response.ok;
+        contentLength = response.headers.get('content-length');
+        contentType = response.headers.get('content-type');
+
+        if (!response.ok) {
+          fetchError = `HTTP ${response.status} ${response.statusText}`;
+        }
+      } catch (error) {
+        fetchError = error instanceof Error ? error.message : 'Unknown fetch error';
+      }
+      const fetchTime = Date.now() - fetchStart;
+      const totalTime = Date.now() - startTime;
+
+      // Step 4: Return comprehensive diagnostics
+      const diagnostic = {
+        success: fetchSuccess,
+        message: fetchSuccess
+          ? '✅ S3 presigned URL is working correctly!'
+          : '❌ S3 presigned URL returned an error',
+        details: {
+          message: {
+            messageID: message.messageID,
+            groupID: message.groupID,
+            senderID: message.senderID,
+            audioKey: message.audioKey,
+            timestamp: message.timestamp,
+            duration: message.duration,
+          },
+          urlGeneration: {
+            success: true,
+            timing: `${urlGenerationTime}ms`,
+            urlLength: presignedUrl.length,
+            urlPrefix: presignedUrl.substring(0, 100) + '...',
+          },
+          fetch: {
+            success: fetchSuccess,
+            status: fetchStatus,
+            error: fetchError,
+            timing: `${fetchTime}ms`,
+            headers: {
+              contentLength,
+              contentType,
+            },
+          },
+          timing: {
+            urlGeneration: `${urlGenerationTime}ms`,
+            fetch: `${fetchTime}ms`,
+            total: `${totalTime}ms`,
+          },
+          interpretation: fetchSuccess
+            ? 'IAM permissions are working correctly. The 403 error may have been due to propagation delay.'
+            : fetchStatus === 403
+            ? 'IAM permissions are still being denied. Either IAM propagation is not complete (~15min after Terraform apply) or there may be another issue with bucket policies or IAM configuration.'
+            : fetchStatus === 404
+            ? 'The audio file does not exist in S3. The message may have been created but the upload never completed.'
+            : 'An unexpected error occurred. Check network connectivity and AWS service status.',
+        },
+        recommendations: fetchSuccess
+          ? [
+              'Try the Play All feature again in your app',
+              'Record a new message to get a fresh presigned URL',
+              'The issue should now be resolved',
+            ]
+          : fetchStatus === 403
+          ? [
+              'Wait another 5-10 minutes for IAM propagation to complete globally',
+              'Check AWS Console to verify IAM policy matches Terraform configuration',
+              'Verify the IAM user credentials in .env match the user in Terraform',
+              'Check for any bucket policies that might be blocking access',
+              'Try running: aws iam get-user-policy --user-name <user> --policy-name <policy> to see active policy',
+            ]
+          : fetchStatus === 404
+          ? [
+              'Record a new voice message',
+              'Check S3 bucket in AWS Console to verify files are being uploaded',
+              'Verify S3_BUCKET_NAME in .env matches the actual bucket name',
+            ]
+          : [
+              'Check network connectivity',
+              'Verify AWS region is correct in .env',
+              'Check AWS service status at https://status.aws.amazon.com',
+            ],
+        timestamp: new Date().toISOString(),
+      };
+
+      console.log(
+        fetchSuccess ? '✅ S3 diagnostic PASSED' : '❌ S3 diagnostic FAILED',
+        {
+          fetchStatus,
+          fetchError,
+          totalTime: `${totalTime}ms`,
+        }
+      );
+
+      res.status(fetchSuccess ? 200 : 424).json(diagnostic);
+    } catch (error) {
+      const totalTime = Date.now() - startTime;
+      console.error('❌ S3 diagnostic endpoint error:', error);
+
+      res.status(500).json({
+        success: false,
+        error: 'DiagnosticFailed',
+        message: 'Diagnostic test encountered an unexpected error',
+        details: {
+          error: error instanceof Error ? error.message : 'Unknown error',
+          stack: error instanceof Error ? error.stack : undefined,
+          timing: {
+            total: `${totalTime}ms`,
+          },
+        },
+        timestamp: new Date().toISOString(),
+      });
+    }
+  }
+);
+
 export default router;
