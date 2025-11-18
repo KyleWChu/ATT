@@ -360,6 +360,7 @@ This breakdown organizes ~60-70 hours of work into 7 phases. Tasks are sized at 
   - Deliverable: Login screen
   - Files: src/screens/auth/LoginScreen.tsx
   - ✅ **Completed:** Material Design UI with React Native Paper, E.164 validation, Firebase SMS integration
+  - ✅ **E2E Tested:** Successfully sends SMS codes on physical device
 
 - [x] **#43: Create PhoneVerificationScreen** (1.5 hours)
   - Dependencies: Firebase auth service, auth store
@@ -368,11 +369,8 @@ This breakdown organizes ~60-70 hours of work into 7 phases. Tasks are sized at 
   - Deliverable: Verification screen
   - Files: src/screens/auth/PhoneVerificationScreen.tsx
   - ✅ **Completed:** 6-digit code input, Firebase token exchange, JWT storage, auth store integration
-  - ⚠️ **Testing Note:** Firebase Phone Auth crashes in iOS Simulator (known limitation). Full E2E testing requires:
-    - Physical device with code signing configured
-    - Backend running (localhost:3000)
-    - **TODO:** Fix bundle ID mismatch in Xcode (change from `com.kylewchu.afterthetone` to `com.kylechu.att` to match app.json and Firebase config)
-  - 📱 **Testing Available After:** Task #44 (React Navigation) for complete auth flow testing on device
+  - ✅ **E2E Tested:** Full authentication flow verified on physical device (Login → SMS → Verify → Home)
+  - 🔧 **Fixed:** Added Firebase reCAPTCHA URL scheme to Info.plist for Phone Auth support
 
 ---
 
@@ -395,7 +393,8 @@ This breakdown organizes ~60-70 hours of work into 7 phases. Tasks are sized at 
     - src/screens/auth/PhoneVerificationScreen.tsx (updated to use navigation)
     - App.tsx (simplified to use AppNavigator)
   - ✅ **TypeScript:** Compilation passes with no errors
-  - 📱 **Testing:** Full E2E testing available on physical device (Firebase Phone Auth limitation in simulator)
+  - ✅ **E2E Tested:** Complete auth flow tested on physical device - automatic navigation from Login → Verification → Home works perfectly
+  - 📚 **Documentation:** Created comprehensive testing guides (QUICK_START.md, TESTING_GUIDE.md, SETUP_CHECKLIST.md)
 
 - [ ] **#45: Create Zustand group store** (30 min)
   - Dependencies: API client
