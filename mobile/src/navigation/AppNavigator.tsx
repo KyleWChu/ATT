@@ -3,11 +3,16 @@ import { NavigationContainer, LinkingOptions } from '@react-navigation/native';
 import { createStackNavigator, StackNavigationOptions } from '@react-navigation/stack';
 import { useAuthStore } from '../stores/authStore';
 
-// Screens
+// Auth Screens
 import LoginScreen from '../screens/auth/LoginScreen';
 import PhoneVerificationScreen from '../screens/auth/PhoneVerificationScreen';
+
+// Main Screens
 import HomeScreen from '../screens/HomeScreen';
 import RecordingScreen from '../screens/messages/RecordingScreen';
+import GroupListScreen from '../screens/groups/GroupListScreen';
+import CreateGroupScreen from '../screens/groups/CreateGroupScreen';
+import GroupChatScreen from '../screens/groups/GroupChatScreen';
 
 // Type definitions for navigation params
 export type AuthStackParamList = {
@@ -24,6 +29,13 @@ export type MainStackParamList = {
     groupId: string;
   };
   // Future screens will be added here (GroupList, CreateGroup, GroupChat, PlayAll, etc.)
+  Home: undefined; // Deprecated - will be removed after full migration
+  GroupList: undefined;
+  CreateGroup: undefined;
+  GroupChat: {
+    groupId: string;
+  };
+  // Future screens: Recording, PlayAll (Tasks #50, #53)
 };
 
 export type RootStackParamList = {
@@ -61,7 +73,25 @@ function AuthNavigator() {
 // Main app navigator (after authentication)
 function MainNavigator() {
   return (
-    <MainStack.Navigator screenOptions={defaultScreenOptions}>
+    <MainStack.Navigator
+      screenOptions={defaultScreenOptions}
+      initialRouteName="GroupList"
+    >
+      {/* Group Screens */}
+      <MainStack.Screen
+        name="GroupList"
+        component={GroupListScreen}
+      />
+      <MainStack.Screen
+        name="CreateGroup"
+        component={CreateGroupScreen}
+      />
+      <MainStack.Screen
+        name="GroupChat"
+        component={GroupChatScreen}
+      />
+
+      {/* Deprecated Home Screen (keep for backwards compatibility) */}
       <MainStack.Screen
         name="Home"
         component={HomeScreen}
@@ -75,6 +105,8 @@ function MainNavigator() {
         }}
       />
       {/* Future screens: GroupList, CreateGroup, GroupChat, PlayAll */}
+
+      {/* Future screens: Recording, PlayAll (Tasks #50, #53) */}
     </MainStack.Navigator>
   );
 }
@@ -116,6 +148,10 @@ const linking: LinkingOptions<RootStackParamList> = {
           Home: 'home',
           Recording: 'recording/:groupId',
           // Future deep links will be added here
+          GroupList: 'groups',
+          CreateGroup: 'groups/create',
+          GroupChat: 'groups/:groupId',
+          Home: 'home', // Deprecated
         },
       },
     },
