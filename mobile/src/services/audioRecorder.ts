@@ -20,8 +20,7 @@
  * - react-native-track-player is reserved for Play All feature only
  */
 
-import {
-  AudioRecorderPlayer,
+import AudioRecorderPlayerModule, {
   AVEncoderAudioQualityIOSType,
   AVEncodingOption,
   AudioEncoderAndroidType,
@@ -36,6 +35,9 @@ import { Platform, PermissionsAndroid } from 'react-native';
 // ═════════════════════════════════════════════════════════════════════════════
 
 const MAX_RECORDING_DURATION_MS = 5 * 60 * 1000; // 5 minutes in milliseconds
+
+// Nitro Modules exports the class as default
+const AudioRecorderPlayer = AudioRecorderPlayerModule.default || AudioRecorderPlayerModule;
 
 // ═════════════════════════════════════════════════════════════════════════════
 // TYPE DEFINITIONS
