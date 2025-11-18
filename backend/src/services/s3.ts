@@ -54,14 +54,16 @@ export function initializeS3Client(): void {
 
   try {
     // Create S3 client with credentials from environment
-    // Note: requestChecksumCalculation set to avoid checksum-related presigned URL issues
+    // Disable all SDK request modifications that interfere with presigned URLs
     s3Client = new S3Client({
       region: config.aws.region,
       credentials: {
         accessKeyId: config.aws.accessKeyId,
         secretAccessKey: config.aws.secretAccessKey,
       },
+      // Disable checksum calculations that add query parameters to presigned URLs
       requestChecksumCalculation: 'WHEN_REQUIRED',
+      responseChecksumValidation: 'WHEN_REQUIRED',
     });
 
     console.log('✅ AWS S3 client initialized successfully');
@@ -190,15 +192,20 @@ export async function generatePresignedGetUrl(key: string): Promise<string> {
   try {
     const client = getS3Client();
 
-    // Create GetObject command
+    // Create GetObject command with minimal options to avoid signature issues
     const command = new GetObjectCommand({
       Bucket: config.s3.bucketName,
       Key: key,
+      // Explicitly disable checksum mode for this specific command
+      ChecksumMode: undefined,
     });
 
     // Generate presigned URL with 60-minute expiration
+    // Use signableHeaders to exclude problematic headers from signature
     const presignedUrl = await getSignedUrl(client, command, {
       expiresIn: S3_PRESIGNED_GET_EXPIRY_SECONDS,
+      signableHeaders: new Set(['host']), // Only sign the host header
+      unhoistableHeaders: new Set(['x-amz-checksum-mode', 'x-id']),
     });
 
     return presignedUrl;
