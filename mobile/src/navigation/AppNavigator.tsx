@@ -25,8 +25,6 @@ export type AuthStackParamList = {
 };
 
 export type MainStackParamList = {
-  PlayAll: { groupId: string };
-  // Future screens will be added here (GroupList, CreateGroup, GroupChat, Recording, etc.)
   Home: undefined; // Deprecated - will be removed after full migration
   GroupList: undefined;
   CreateGroup: undefined;
@@ -36,7 +34,9 @@ export type MainStackParamList = {
   Recording: {
     groupId: string;
   };
-  // Future screens: PlayAll (Task #53)
+  PlayAll: {
+    groupId: string;
+  };
 };
 
 export type RootStackParamList = {
@@ -106,7 +106,7 @@ function MainNavigator() {
           presentation: 'modal',
         }}
       />
-      {/* Future screens: GroupList, CreateGroup, GroupChat, Recording */}
+      <MainStack.Screen
         name="Recording"
         component={RecordingScreen}
         options={{
@@ -114,8 +114,6 @@ function MainNavigator() {
           headerShown: false,
         }}
       />
-
-      {/* Future screens: PlayAll (Task #53) */}
     </MainStack.Navigator>
   );
 }
