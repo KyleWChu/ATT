@@ -259,6 +259,40 @@ export default function PlayAllScreen() {
     navigation.goBack();
   };
 
+  // TEMPORARY: Diagnostic handler for testing S3 presigned URLs
+  const handleDiagnoseS3 = async () => {
+    Alert.alert('Running S3 Diagnostic...', 'Please wait...');
+
+    try {
+      const result = await messagesApi.diagnoseS3(undefined, groupId);
+
+      // Format the result for display
+      const status = result.success ? '✅ SUCCESS' : '❌ FAILED';
+      const message = result.message || 'Diagnostic complete';
+      const fetchStatus = result.details?.fetch?.status || 'Unknown';
+      const fetchError = result.details?.fetch?.error || 'None';
+      const timing = result.details?.timing?.total || 'Unknown';
+
+      // Show first recommendation
+      const firstRec = result.recommendations?.[0] || 'No recommendations';
+
+      Alert.alert(
+        status,
+        `${message}\n\nStatus: ${fetchStatus}\nError: ${fetchError}\nTiming: ${timing}\n\nRecommendation:\n${firstRec}\n\nCheck console for full details.`,
+        [{ text: 'OK' }]
+      );
+
+      console.log('[S3 Diagnostic] Full Result:', JSON.stringify(result, null, 2));
+    } catch (error: any) {
+      Alert.alert(
+        '❌ Diagnostic Failed',
+        error.message || 'Failed to run diagnostic test',
+        [{ text: 'OK' }]
+      );
+      console.error('[S3 Diagnostic] Error:', error);
+    }
+  };
+
   // ─────────────────────────────────────────────────────────────────────────
   // RENDER - LOADING STATE
   // ─────────────────────────────────────────────────────────────────────────
@@ -416,6 +450,16 @@ export default function PlayAllScreen() {
             style={styles.skipButton}
           />
         </View>
+
+        {/* TEMPORARY: Diagnostic Button for S3 Testing */}
+        <Button
+          mode="outlined"
+          onPress={handleDiagnoseS3}
+          style={styles.diagnosticButton}
+          icon="bug"
+        >
+          Test S3 Connection
+        </Button>
 
         {/* Close Button */}
         <Button
@@ -578,8 +622,14 @@ const styles = StyleSheet.create({
     right: 60,
   },
 
+  // TEMPORARY: Diagnostic Button
+  diagnosticButton: {
+    marginTop: 20,
+    marginBottom: 8,
+  },
+
   // Close Button
   closeButton: {
-    marginTop: 16,
+    marginTop: 8,
   },
 });

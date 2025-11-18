@@ -403,6 +403,24 @@ export const messagesApi = {
     });
     return response.data;
   },
+
+  /**
+   * GET /messages/diagnose-s3 - Diagnostic endpoint for S3 presigned URL testing
+   * Tests presigned URL generation and accessibility to diagnose 403 errors
+   * @param messageId - Optional message ID to test (uses most recent if not provided)
+   * @param groupId - Optional group ID to filter messages
+   * @returns Diagnostic results including success status, timing, and recommendations
+   */
+  diagnoseS3: async (messageId?: string, groupId?: string): Promise<any> => {
+    const params: any = {};
+    if (messageId) params.messageID = messageId;
+    if (groupId) params.groupID = groupId;
+
+    const response = await retryRequest(async () => {
+      return await apiClient.get('/messages/diagnose-s3', { params });
+    });
+    return response.data;
+  },
 };
 
 // ═════════════════════════════════════════════════════════════════════════════
