@@ -261,10 +261,9 @@ export async function playAll(messages: VoiceMessage[]): Promise<void> {
       try {
         console.log('[AudioPlayer] Testing URL accessibility:', tracks[0].url);
         const response = await fetch(tracks[0].url, { method: 'HEAD' });
-        console.log('[AudioPlayer] URL test result:', {
-          status: response.status,
-          headers: Object.fromEntries(response.headers.entries()),
-        });
+        console.log('[AudioPlayer] URL test - Status:', response.status);
+        console.log('[AudioPlayer] URL test - OK:', response.ok);
+        console.log('[AudioPlayer] URL test - StatusText:', response.statusText);
       } catch (error) {
         console.error('[AudioPlayer] URL fetch test failed:', error);
       }
