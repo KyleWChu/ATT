@@ -29,6 +29,9 @@ use_frameworks! :linkage => :static
 target 'AftertheTone' do
   use_expo_modules!
 
+  # Manually link react-native-audio-recorder-player (autolinking doesn't work with use_frameworks!)
+  pod 'RNAudioRecorderPlayer', :path => '../node_modules/react-native-audio-recorder-player'
+
   if ENV['EXPO_USE_COMMUNITY_AUTOLINKING'] == '1'
     config_command = ['node', '-e', "process.argv=['', '', 'config'];require('@react-native-community/cli').run()"];
   else
