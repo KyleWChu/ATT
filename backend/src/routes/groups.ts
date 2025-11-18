@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { authMiddleware } from '../middleware/auth';
 import { Group, IGroupMember } from '../models/Group';
 import { User } from '../models/User';
+import { VoiceMessage } from '../models/VoiceMessage';
 import {
   populateMemberPhoneNumbers,
   isUserMemberOfGroup,
@@ -252,6 +253,7 @@ interface GetGroupsSuccessResponse {
       userID: string;
       phoneNumber: string;
     }>;
+    unheardCount: number;
     createdAt: string;
     updatedAt: string;
   }>;
@@ -267,8 +269,9 @@ interface GetGroupsSuccessResponse {
  * Flow:
  * 1. Find all groups where user is a member (using members.userID index)
  * 2. Sort by createdAt descending (newest first)
- * 3. For each group, populate member phone numbers
- * 4. Return array of groups with member details
+ * 3. For each group, calculate unheard message count for authenticated user
+ * 4. Populate member phone numbers for all groups
+ * 5. Return array of groups with member details and unheard counts
  *
  * Success Response (200):
  * ```json
@@ -284,6 +287,7 @@ interface GetGroupsSuccessResponse {
  *           "phoneNumber": "+1234567890"
  *         }
  *       ],
+ *       "unheardCount": 3,
  *       "createdAt": "2025-11-15T...",
  *       "updatedAt": "2025-11-15T..."
  *     }
@@ -303,9 +307,9 @@ interface GetGroupsSuccessResponse {
  * Performance:
  * - Uses indexed query on members.userID for fast lookup
  * - Efficient batch lookup of user phone numbers
+ * - Uses indexed query on VoiceMessage (groupID + playedBy) for unheard count
  *
- * Future Enhancements (Tasks #23-24):
- * - Add unheardCount field (number of unheard messages per group)
+ * Future Enhancements:
  * - Add lastMessageTimestamp field (timestamp of most recent message)
  * - Add pagination support if user has many groups
  */
@@ -344,10 +348,27 @@ router.get(
         });
       });
 
-      // Step 4-5: Populate phone numbers for all members
+      // Step 4: Populate phone numbers for all members
       const userMap = await populateMemberPhoneNumbers(Array.from(allMemberUserIds));
 
-      // Step 6: Build response with populated member details
+      // Step 5: Calculate unheard message count for each group
+      // Query: Messages where groupID matches, not expired, and userId NOT in playedBy array
+      const now = new Date();
+      const unheardCountsPromises = groups.map(async (group) => {
+        const count = await VoiceMessage.countDocuments({
+          groupID: group.groupID,
+          expiresAt: { $gt: now }, // Not expired
+          playedBy: { $ne: userId }, // User has NOT played this message
+        });
+        return { groupID: group.groupID, unheardCount: count };
+      });
+
+      const unheardCountsResults = await Promise.all(unheardCountsPromises);
+      const unheardCountsMap = new Map(
+        unheardCountsResults.map((result) => [result.groupID, result.unheardCount])
+      );
+
+      // Step 6: Build response with populated member details and unheard counts
       const response: GetGroupsSuccessResponse = {
         groups: groups.map((group) => ({
           groupID: group.groupID,
@@ -357,6 +378,7 @@ router.get(
             userID: member.userID,
             phoneNumber: userMap.get(member.userID) || 'Unknown', // Fallback for data integrity issues
           })),
+          unheardCount: unheardCountsMap.get(group.groupID) || 0,
           createdAt: group.createdAt.toISOString(),
           updatedAt: group.updatedAt.toISOString(),
         })),
