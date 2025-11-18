@@ -23,6 +23,7 @@ import AppNavigator from './src/navigation/AppNavigator';
 
 // Services
 import { PlaybackService } from './src/services/playback-service';
+import { setupPlayer } from './src/services/audioPlayer';
 import { registerUnauthorizedHandler } from './src/services/api';
 
 // Store
@@ -85,7 +86,7 @@ export default function App() {
         // STEP 2: Setup Track Player
         // ───────────────────────────────────────────────────────────────────
         console.log('[App] Setting up Track Player...');
-        await TrackPlayer.setupPlayer();
+        await setupPlayer(); // Uses audioPlayer service wrapper
         await TrackPlayer.registerPlaybackService(() => PlaybackService);
         console.log('[App] Track Player ready');
 
