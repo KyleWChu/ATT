@@ -195,8 +195,10 @@ export async function generatePresignedGetUrl(key: string): Promise<string> {
     });
 
     // Generate presigned URL with 60-minute expiration
+    // Note: unhoistableHeaders option removes problematic SDK-added headers
     const presignedUrl = await getSignedUrl(client, command, {
       expiresIn: S3_PRESIGNED_GET_EXPIRY_SECONDS,
+      unhoistableHeaders: new Set(['x-amz-checksum-mode']),
     });
 
     return presignedUrl;
