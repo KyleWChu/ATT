@@ -202,6 +202,14 @@ function setupEventListeners(): void {
  * @returns TrackPlayer Track object
  */
 function messageToTrack(message: VoiceMessage, index: number): Track {
+  console.log(`[AudioPlayer] Converting message ${index} to track:`, {
+    messageID: message.messageID,
+    audioUrl: message.audioUrl,
+    audioUrlLength: message.audioUrl?.length,
+    duration: message.duration,
+    sender: message.senderPhoneNumber,
+  });
+
   return {
     id: message.messageID, // Use messageID as track ID
     url: message.audioUrl, // Presigned S3 URL
