@@ -25,6 +25,7 @@ import {
   RefreshControl,
   TouchableOpacity,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   Text,
   Button,
@@ -139,19 +140,19 @@ export default function GroupChatScreen() {
    * Handle Play All button press
    */
   const handlePlayAll = useCallback(() => {
+    if (!currentGroup) return;
     console.log('[GroupChatScreen] Play All pressed');
-    // TODO: Navigate to PlayAllScreen (Task #53)
-    console.log('TODO: Navigate to PlayAllScreen');
-  }, []);
+    navigation.navigate('PlayAll', { groupId: currentGroup.groupID });
+  }, [currentGroup, navigation]);
 
   /**
    * Handle Record button press (FAB)
    */
   const handleRecord = useCallback(() => {
+    if (!currentGroup) return;
     console.log('[GroupChatScreen] Record pressed');
-    // TODO: Navigate to RecordingScreen (Task #50)
-    console.log('TODO: Navigate to RecordingScreen');
-  }, []);
+    navigation.navigate('Recording', { groupId: currentGroup.groupID });
+  }, [currentGroup, navigation]);
 
   /**
    * Handle back button press
@@ -242,7 +243,7 @@ export default function GroupChatScreen() {
   }
 
   return (
-    <View style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['top']}>
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={handleBack} style={styles.backButton}>
@@ -311,7 +312,7 @@ export default function GroupChatScreen() {
         style={styles.fab}
         onPress={handleRecord}
       />
-    </View>
+    </SafeAreaView>
   );
 }
 

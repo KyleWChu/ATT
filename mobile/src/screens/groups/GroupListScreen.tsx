@@ -24,6 +24,7 @@ import {
   RefreshControl,
   TouchableOpacity,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   Text,
   Badge,
@@ -186,7 +187,7 @@ export default function GroupListScreen() {
   // ─────────────────────────────────────────────────────────────────────────
 
   return (
-    <View style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['top']}>
       {/* Header */}
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Groups</Text>
@@ -227,7 +228,7 @@ export default function GroupListScreen() {
         style={styles.fab}
         onPress={handleCreateGroup}
       />
-    </View>
+    </SafeAreaView>
   );
 }
 

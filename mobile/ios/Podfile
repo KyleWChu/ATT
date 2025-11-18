@@ -69,7 +69,16 @@ target 'AftertheTone' do
     # See: mobile/SETUP.md for details on this build fix
     installer.pods_project.targets.each do |target|
       target.build_configurations.each do |config|
+        # Fix for React Native Firebase pods
         if target.name.start_with?('RNFB')
+          config.build_settings['CLANG_ALLOW_NON_MODULAR_INCLUDES_IN_FRAMEWORK_MODULES'] = 'YES'
+        end
+        # Fix for React Native core pods (RCTConvert, etc)
+        if target.name.start_with?('RCT') || target.name.start_with?('React')
+          config.build_settings['CLANG_ALLOW_NON_MODULAR_INCLUDES_IN_FRAMEWORK_MODULES'] = 'YES'
+        end
+        # Fix for Firebase core pods (FIRApp, etc)
+        if target.name.start_with?('FIR') || target.name.start_with?('Firebase')
           config.build_settings['CLANG_ALLOW_NON_MODULAR_INCLUDES_IN_FRAMEWORK_MODULES'] = 'YES'
         end
       end
