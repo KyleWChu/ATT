@@ -202,14 +202,6 @@ function setupEventListeners(): void {
  * @returns TrackPlayer Track object
  */
 function messageToTrack(message: VoiceMessage, index: number): Track {
-  console.log(`[AudioPlayer] Converting message ${index} to track:`, {
-    messageID: message.messageID,
-    audioUrl: message.audioUrl,
-    audioUrlLength: message.audioUrl?.length,
-    duration: message.duration,
-    sender: message.senderPhoneNumber,
-  });
-
   return {
     id: message.messageID, // Use messageID as track ID
     url: message.audioUrl, // Presigned S3 URL
@@ -255,19 +247,6 @@ export async function playAll(messages: VoiceMessage[]): Promise<void> {
     const tracks: Track[] = messages.map((message, index) =>
       messageToTrack(message, index)
     );
-
-    // DEBUG: Test if first URL is accessible
-    if (tracks.length > 0) {
-      try {
-        console.log('[AudioPlayer] Testing URL accessibility:', tracks[0].url);
-        const response = await fetch(tracks[0].url, { method: 'HEAD' });
-        console.log('[AudioPlayer] URL test - Status:', response.status);
-        console.log('[AudioPlayer] URL test - OK:', response.ok);
-        console.log('[AudioPlayer] URL test - StatusText:', response.statusText);
-      } catch (error) {
-        console.error('[AudioPlayer] URL fetch test failed:', error);
-      }
-    }
 
     // Add tracks to queue
     await TrackPlayer.add(tracks);
