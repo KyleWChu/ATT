@@ -204,15 +204,15 @@ class AudioRecorderService {
       // ─────────────────────────────────────────────────────────────────────
 
       const audioSet = {
+        // Android settings
         AudioEncoderAndroid: AudioEncoderAndroidType.AAC,
         AudioSourceAndroid: AudioSourceAndroidType.MIC,
+
+        // iOS AAC settings (PCM settings removed - only use for 'lpcm' format)
         AVEncoderAudioQualityKeyIOS: AVEncoderAudioQualityIOSType.high,
         AVNumberOfChannelsKeyIOS: 1, // Mono
-        AVFormatIDKeyIOS: 'aac', // AVEncodingOption is a string type, not an enum
-        AVSampleRateKeyIOS: 32000, // 32kHz sample rate (~32kbps)
-        AVLinearPCMBitDepthKeyIOS: 16,
-        AVLinearPCMIsBigEndianKeyIOS: false,
-        AVLinearPCMIsFloatKeyIOS: false,
+        AVFormatIDKeyIOS: 'aac', // AAC audio in M4A container
+        AVSampleRateKeyIOS: 32000, // 32kHz sample rate
       };
 
       // ─────────────────────────────────────────────────────────────────────
