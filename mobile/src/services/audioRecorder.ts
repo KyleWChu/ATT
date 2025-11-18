@@ -23,7 +23,6 @@
 import Sound, {
   createSound,
   AVEncoderAudioQualityIOSType,
-  AVEncodingOption,
   AudioEncoderAndroidType,
   AudioSourceAndroidType,
   PlayBackType,
@@ -211,7 +210,7 @@ class AudioRecorderService {
         AudioSourceAndroid: AudioSourceAndroidType.MIC,
         AVEncoderAudioQualityKeyIOS: AVEncoderAudioQualityIOSType.high,
         AVNumberOfChannelsKeyIOS: 1, // Mono
-        AVFormatIDKeyIOS: AVEncodingOption.aac,
+        AVFormatIDKeyIOS: 'aac', // AVEncodingOption is a string type, not an enum
         AVSampleRateKeyIOS: 32000, // 32kHz sample rate (~32kbps)
         AVLinearPCMBitDepthKeyIOS: 16,
         AVLinearPCMIsBigEndianKeyIOS: false,
