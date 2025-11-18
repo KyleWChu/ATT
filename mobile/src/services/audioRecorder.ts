@@ -20,7 +20,8 @@
  * - react-native-track-player is reserved for Play All feature only
  */
 
-import AudioRecorderPlayer, {
+import {
+  AudioRecorderPlayer,
   AVEncoderAudioQualityIOSType,
   AVEncodingOption,
   AudioEncoderAndroidType,
