@@ -9,6 +9,7 @@ import PhoneVerificationScreen from '../screens/auth/PhoneVerificationScreen';
 
 // Main Screens
 import HomeScreen from '../screens/HomeScreen';
+import RecordingScreen from '../screens/messages/RecordingScreen';
 import GroupListScreen from '../screens/groups/GroupListScreen';
 import CreateGroupScreen from '../screens/groups/CreateGroupScreen';
 import GroupChatScreen from '../screens/groups/GroupChatScreen';
@@ -29,7 +30,10 @@ export type MainStackParamList = {
   GroupChat: {
     groupId: string;
   };
-  // Future screens: Recording, PlayAll (Tasks #50, #53)
+  Recording: {
+    groupId: string;
+  };
+  // Future screens: PlayAll (Task #53)
 };
 
 export type RootStackParamList = {
@@ -90,8 +94,16 @@ function MainNavigator() {
         name="Home"
         component={HomeScreen}
       />
+      <MainStack.Screen
+        name="Recording"
+        component={RecordingScreen}
+        options={{
+          presentation: 'modal',
+          headerShown: false,
+        }}
+      />
 
-      {/* Future screens: Recording, PlayAll (Tasks #50, #53) */}
+      {/* Future screens: PlayAll (Task #53) */}
     </MainStack.Navigator>
   );
 }
@@ -134,6 +146,7 @@ const linking: LinkingOptions<RootStackParamList> = {
           CreateGroup: 'groups/create',
           GroupChat: 'groups/:groupId',
           Home: 'home', // Deprecated
+          Recording: 'recording/:groupId',
         },
       },
     },

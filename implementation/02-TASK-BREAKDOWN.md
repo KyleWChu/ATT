@@ -426,19 +426,21 @@ This breakdown organizes ~60-70 hours of work into 7 phases. Tasks are sized at 
 
 ### Audio Recording - ~3 hours
 
-- [ ] **#49: Implement audio recorder service** (1.5 hours)
+- [x] **#49: Implement audio recorder service** (1.5 hours)
   - Dependencies: react-native-audio-recorder-player installed
   - Blocks: Recording feature
   - Steps: Wrap audio recorder library, implement startRecording/stopRecording/cancelRecording, handle permissions (PermissionsAndroid/iOS), configure AAC/mono/32kbps, 5-min max duration
   - Deliverable: Audio recorder service
   - Files: src/services/audioRecorder.ts
+  - ✅ **Completed:** Full audio recorder service with recording (AAC/mono/32kbps), 5-min max duration, preview playback (play/pause/stop), permission handling, waveform amplitude metering
 
-- [ ] **#50: Create RecordingScreen** (1.5 hours)
+- [x] **#50: Create RecordingScreen** (1.5 hours)
   - Dependencies: Audio recorder service, API client
   - Blocks: Voice message sending
   - Steps: Modal screen, timer display, record/stop/cancel buttons, upload to S3 on stop (get presigned URL → upload → create message), loading state, error handling
   - Deliverable: Recording screen
-  - Files: src/screens/messages/RecordingScreen.tsx
+  - Files: src/screens/messages/RecordingScreen.tsx, mobile/ios/AftertheTone/Info.plist (NSMicrophoneUsageDescription), src/navigation/AppNavigator.tsx
+  - ✅ **Completed:** Modal recording screen with timer, waveform visualization, record/stop/cancel flow, preview playback, confirmation dialog, S3 upload integration, added to navigation stack with modal presentation
 
 ### Play All Feature - ~4 hours
 
