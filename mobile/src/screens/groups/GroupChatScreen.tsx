@@ -25,6 +25,7 @@ import {
   RefreshControl,
   TouchableOpacity,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   Text,
   Button,
@@ -242,7 +243,7 @@ export default function GroupChatScreen() {
   }
 
   return (
-    <View style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['top']}>
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={handleBack} style={styles.backButton}>
@@ -311,7 +312,7 @@ export default function GroupChatScreen() {
         style={styles.fab}
         onPress={handleRecord}
       />
-    </View>
+    </SafeAreaView>
   );
 }
 
