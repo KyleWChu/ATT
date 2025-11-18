@@ -7,6 +7,7 @@ import { useAuthStore } from '../stores/authStore';
 import LoginScreen from '../screens/auth/LoginScreen';
 import PhoneVerificationScreen from '../screens/auth/PhoneVerificationScreen';
 import HomeScreen from '../screens/HomeScreen';
+import PlayAllScreen from '../screens/messages/PlayAllScreen';
 
 // Type definitions for navigation params
 export type AuthStackParamList = {
@@ -19,7 +20,8 @@ export type AuthStackParamList = {
 
 export type MainStackParamList = {
   Home: undefined;
-  // Future screens will be added here (GroupList, CreateGroup, GroupChat, etc.)
+  PlayAll: { groupId: string };
+  // Future screens will be added here (GroupList, CreateGroup, GroupChat, Recording, etc.)
 };
 
 export type RootStackParamList = {
@@ -62,7 +64,16 @@ function MainNavigator() {
         name="Home"
         component={HomeScreen}
       />
-      {/* Future screens: GroupList, CreateGroup, GroupChat, Recording, PlayAll */}
+      <MainStack.Screen
+        name="PlayAll"
+        component={PlayAllScreen}
+        options={{
+          headerShown: true,
+          title: 'Play All',
+          presentation: 'modal',
+        }}
+      />
+      {/* Future screens: GroupList, CreateGroup, GroupChat, Recording */}
     </MainStack.Navigator>
   );
 }
@@ -102,6 +113,7 @@ const linking: LinkingOptions<RootStackParamList> = {
       Main: {
         screens: {
           Home: 'home',
+          PlayAll: 'groups/:groupId/play-all',
           // Future deep links will be added here
         },
       },

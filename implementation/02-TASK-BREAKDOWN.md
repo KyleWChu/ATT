@@ -442,21 +442,21 @@ This breakdown organizes ~60-70 hours of work into 7 phases. Tasks are sized at 
 
 ### Play All Feature - ~4 hours
 
-- [ ] **#51: Implement audio player service with track-player** (2 hours)
+- [x] **#51: Implement audio player service with track-player** (2 hours)
   - Dependencies: react-native-track-player installed and configured
   - Blocks: Play All
   - Steps: Wrap track-player API, implement playAll(messages), pause/play/skipNext/stop functions, handle track change events, configure background audio
   - Deliverable: Audio player service
   - Files: src/services/audioPlayer.ts
 
-- [ ] **#52: Create Zustand audio store** (30 min)
+- [x] **#52: Create Zustand audio store** (30 min)
   - Dependencies: Audio player service
   - Blocks: Audio state management
   - Steps: Create audioStore with isPlaying, currentTrackIndex, messages state, integrate with track-player events
   - Deliverable: Audio store
   - Files: src/stores/audioStore.ts
 
-- [ ] **#53: Create PlayAllScreen** (1.5 hours)
+- [x] **#53: Create PlayAllScreen** (1.5 hours)
   - Dependencies: Audio player service, audio store, API client
   - Blocks: Core feature
   - Steps: Full-screen view, fetch unheard messages on mount, start playback, show current message (sender, timestamp), use useProgress hook for progress bar, play/pause/skip buttons, mark as played on track change, close button
