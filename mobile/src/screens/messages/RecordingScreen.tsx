@@ -402,10 +402,11 @@ export default function RecordingScreen() {
           },
         ]}
       >
-        <Surface style={styles.surface}>
+        <Surface testID="recording-screen" style={styles.surface}>
           {/* Header */}
           <View style={styles.header}>
             <IconButton
+              testID="cancel-recording-button"
               icon="close"
               size={24}
               onPress={handleCancelRecording}
@@ -467,7 +468,7 @@ export default function RecordingScreen() {
 
             {/* Upload Progress */}
             {state === 'uploading' && (
-              <View style={styles.uploadProgressContainer}>
+              <View testID="recording-upload-progress" style={styles.uploadProgressContainer}>
                 <ProgressBar progress={uploadProgress} style={styles.progressBar} />
                 <Text style={styles.uploadProgressText}>
                   {Math.round(uploadProgress * 100)}% uploaded
@@ -487,6 +488,7 @@ export default function RecordingScreen() {
               {state === 'recording' && (
                 <>
                   <Button
+                    testID="stop-recording-button"
                     mode="contained"
                     onPress={handleStopRecording}
                     icon="stop"
@@ -525,6 +527,7 @@ export default function RecordingScreen() {
 
                   {/* Send Button */}
                   <Button
+                    testID="send-recording-button"
                     mode="contained"
                     onPress={handleSendRecording}
                     icon="send"

@@ -276,6 +276,7 @@ export default function LoginScreen() {
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
       <ScrollView
+        testID="login-screen"
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
       >
@@ -320,6 +321,7 @@ export default function LoginScreen() {
             <View style={styles.phoneInputContainer}>
               {/* Part 1: XXX */}
               <TextInput
+                testID="phone-input"
                 ref={input1Ref}
                 value={phonePart1}
                 onChangeText={handlePart1Change}
@@ -392,6 +394,7 @@ export default function LoginScreen() {
 
             {/* Send Code Button */}
             <Button
+              testID="send-code-button"
               mode="contained"
               onPress={handleSendCode}
               loading={isLoading}

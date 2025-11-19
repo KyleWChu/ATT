@@ -205,6 +205,7 @@ export default function CreateGroupScreen() {
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
         <ScrollView
+          testID="create-group-screen"
           contentContainerStyle={styles.scrollContent}
           keyboardShouldPersistTaps="handled"
         >
@@ -217,6 +218,7 @@ export default function CreateGroupScreen() {
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Group Name</Text>
           <TextInput
+            testID="group-name-input"
             label="Group Name"
             placeholder="e.g., Family, Friends, Work"
             value={groupName}
@@ -241,6 +243,7 @@ export default function CreateGroupScreen() {
           {/* Phone Input with Add Button */}
           <View style={styles.phoneInputRow}>
             <TextInput
+              testID="member-phone-input"
               label="Phone Number"
               placeholder="+1234567890"
               value={phoneInput}
@@ -255,6 +258,7 @@ export default function CreateGroupScreen() {
               left={<TextInput.Icon icon="phone" />}
             />
             <Button
+              testID="add-member-button"
               mode="contained"
               onPress={handleAddPhone}
               disabled={isLoading || !phoneInput.trim()}
@@ -319,6 +323,7 @@ export default function CreateGroupScreen() {
             Cancel
           </Button>
           <Button
+            testID="create-group-submit-button"
             mode="contained"
             onPress={handleCreateGroup}
             loading={isLoading}

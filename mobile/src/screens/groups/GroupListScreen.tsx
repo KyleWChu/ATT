@@ -188,7 +188,7 @@ export default function GroupListScreen() {
   // ─────────────────────────────────────────────────────────────────────────
 
   return (
-    <SafeAreaView style={styles.container} edges={['top']}>
+    <SafeAreaView testID="home-screen" style={styles.container} edges={['top']}>
       {/* Header */}
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Groups</Text>
@@ -206,6 +206,7 @@ export default function GroupListScreen() {
 
       {/* Groups List */}
       <FlatList
+        testID="group-list-flatlist"
         data={groups}
         renderItem={renderGroupItem}
         keyExtractor={(group) => group.groupID}
@@ -228,6 +229,7 @@ export default function GroupListScreen() {
 
       {/* Floating Action Button - Create Group */}
       <FAB
+        testID="create-group-button"
         icon="plus"
         label="New Group"
         style={styles.fab}

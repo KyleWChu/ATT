@@ -261,7 +261,7 @@ export default function GroupChatScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.container} edges={['top']}>
+    <SafeAreaView testID="group-chat-screen" style={styles.container} edges={['top']}>
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={handleBack} style={styles.backButton}>
@@ -280,6 +280,7 @@ export default function GroupChatScreen() {
       {/* Play All Banner */}
       {unheardCount > 0 && (
         <Banner
+          testID="play-all-button"
           visible={true}
           actions={[
             {
@@ -325,6 +326,7 @@ export default function GroupChatScreen() {
 
       {/* Floating Action Button - Record */}
       <FAB
+        testID="record-button"
         icon="microphone"
         label="Record"
         style={styles.fab}

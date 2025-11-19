@@ -353,9 +353,9 @@ export default function PlayAllScreen() {
   // ─────────────────────────────────────────────────────────────────────────
 
   return (
-    <View style={styles.container}>
+    <View testID="playall-screen" style={styles.container}>
       {/* Main Content */}
-      <View style={styles.content}>
+      <View testID="playall-playing" style={styles.content}>
         {/* Message Info Card */}
         <Card style={styles.messageCard}>
           <Card.Content>
@@ -399,6 +399,7 @@ export default function PlayAllScreen() {
         <View style={styles.controls}>
           {/* Play/Pause Button (Large, Center) */}
           <IconButton
+            testID={isPlaying ? 'playall-pause-button' : 'playall-resume-button'}
             icon={isPlaying ? 'pause-circle' : 'play-circle'}
             size={80}
             iconColor="#6200ee"
@@ -408,6 +409,7 @@ export default function PlayAllScreen() {
 
           {/* Skip Next Button */}
           <IconButton
+            testID="playall-skip-button"
             icon="skip-next"
             size={48}
             iconColor="#6200ee"
@@ -419,6 +421,7 @@ export default function PlayAllScreen() {
 
         {/* Close Button */}
         <Button
+          testID="playall-close-button"
           mode="text"
           onPress={handleClose}
           style={styles.closeButton}

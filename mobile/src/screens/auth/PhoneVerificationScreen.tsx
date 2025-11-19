@@ -230,6 +230,7 @@ export default function PhoneVerificationScreen() {
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
       <ScrollView
+        testID="verification-screen"
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
       >
@@ -256,6 +257,7 @@ export default function PhoneVerificationScreen() {
           <Card.Content>
             {/* Code Input */}
             <TextInput
+              testID="code-input"
               ref={codeInputRef}
               label="6-Digit Code"
               placeholder="123456"
@@ -294,6 +296,7 @@ export default function PhoneVerificationScreen() {
 
             {/* Verify Button */}
             <Button
+              testID="verify-button"
               mode="contained"
               onPress={handleVerifyCode}
               loading={isLoading}
