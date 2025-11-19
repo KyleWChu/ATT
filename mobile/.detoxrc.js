@@ -4,7 +4,7 @@
  * Task #57: Setup Detox testing framework
  *
  * Configuration for iOS E2E tests using:
- * - iPhone 15 simulator (iOS 17.5+)
+ * - iPhone 17 Pro simulator (iOS 26.1+)
  * - Debug build configuration
  * - Mocked API responses
  * - Mocked Firebase auth
@@ -36,7 +36,7 @@ module.exports = {
     simulator: {
       type: 'ios.simulator',
       device: {
-        type: 'iPhone 15',
+        type: 'iPhone 17 Pro',
       },
     },
   },
