@@ -53,11 +53,31 @@ async function testMessageUrl() {
     console.log(`   Created: ${message.createdAt}`);
     console.log();
 
-    // Generate presigned URL using the same method as the backend
-    const { generatePresignedGetUrl } = require('./src/services/s3');
+    // Generate presigned URL using AWS SDK directly
+    const { S3Client, GetObjectCommand } = require('@aws-sdk/client-s3');
+    const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
+
+    const s3Client = new S3Client({
+      region: process.env.AWS_REGION,
+      credentials: {
+        accessKeyId: process.env.AWS_ACCESS_KEY_ID,
+        secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
+      },
+      requestChecksumCalculation: 'WHEN_REQUIRED',
+      responseChecksumValidation: 'WHEN_REQUIRED',
+    });
 
     console.log('Generating presigned GET URL...');
-    const audioUrl = await generatePresignedGetUrl(message.audioKey);
+    const command = new GetObjectCommand({
+      Bucket: process.env.S3_BUCKET_NAME,
+      Key: message.audioKey,
+    });
+
+    const audioUrl = await getSignedUrl(s3Client, command, {
+      expiresIn: 3600,
+      signableHeaders: new Set(['host']),
+      unhoistableHeaders: new Set(['x-amz-checksum-mode', 'x-id']),
+    });
 
     console.log('✅ Presigned URL generated:');
     console.log(`   Length: ${audioUrl.length} characters`);
