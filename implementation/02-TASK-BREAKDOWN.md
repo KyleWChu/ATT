@@ -494,35 +494,35 @@ This breakdown organizes ~60-70 hours of work into 7 phases. Tasks are sized at 
 
 ### Integration Tests - ~4 hours
 
-- [ ] **#57: Setup Detox testing framework** (1 hour)
+- [x] **#57: Setup Detox testing framework** (1 hour)
   - Dependencies: Mobile app complete
   - Blocks: All E2E tests
   - Steps: Install Detox, configure detox config for iOS, setup test scripts in package.json, create test helpers
   - Deliverable: Test infrastructure
   - Files: .detoxrc.js, e2e/jest.config.js, e2e/helpers.ts
 
-- [ ] **#58: Write auth flow tests (2 tests)** (45 min)
+- [x] **#58: Write auth flow tests (2 tests)** (45 min)
   - Dependencies: Detox setup, auth screens
   - Blocks: None
   - Steps: Test successful login flow, test invalid code handling
   - Deliverable: Auth tests
   - Files: e2e/auth.test.ts
 
-- [ ] **#59: Write group management tests (2 tests)** (45 min)
+- [x] **#59: Write group management tests (2 tests)** (45 min)
   - Dependencies: Detox setup, group screens
   - Blocks: None
   - Steps: Test create group, test group list display
   - Deliverable: Group tests
   - Files: e2e/groups.test.ts
 
-- [ ] **#60: Write recording tests (2 tests)** (45 min)
+- [x] **#60: Write recording tests (2 tests)** (45 min)
   - Dependencies: Detox setup, recording screen
   - Blocks: None
   - Steps: Test record and send flow, test cancel recording
   - Deliverable: Recording tests
   - Files: e2e/recording.test.ts
 
-- [ ] **#61: Write Play All tests (3 tests)** (45 min)
+- [x] **#61: Write Play All tests (3 tests)** (45 min)
   - Dependencies: Detox setup, Play All screen
   - Blocks: None
   - Steps: Test Play All starts playback, test pause/resume, test marking as played

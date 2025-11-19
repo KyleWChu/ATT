@@ -1,0 +1,12 @@
+# Mock audio files (developers should generate their own)
+mocks/*.m4a
+mocks/*.aiff
+mocks/*.mp3
+mocks/*.wav
+
+# Test artifacts
+artifacts/
+screenshots/
+
+# Jest cache
+.jest/
