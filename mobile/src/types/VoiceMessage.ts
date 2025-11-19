@@ -9,6 +9,23 @@
  */
 
 /**
+ * Transcript Interface
+ *
+ * Voice-to-text transcription of a voice message.
+ * Generated on-device using iOS Speech framework during recording.
+ */
+export interface ITranscript {
+  /** Transcribed text content */
+  text: string;
+
+  /** Transcription status */
+  status: 'pending' | 'completed' | 'failed';
+
+  /** ISO timestamp when transcription was processed */
+  processedAt: string;
+}
+
+/**
  * VoiceMessage Interface
  *
  * Core voice message data returned from the backend API.
@@ -45,17 +62,14 @@ export interface VoiceMessage {
   /** ISO timestamp when message record was created */
   createdAt: string;
 
+  /** Voice-to-text transcription (generated on-device during recording) */
+  transcript: ITranscript | null;
+
   // ═══════════════════════════════════════════════════════════════════════════
-  // Backend fields not needed in mobile MVP:
+  // Backend fields not needed in mobile:
   // ═══════════════════════════════════════════════════════════════════════════
   // - audioKey: string
   //     S3 object key (e.g., "audio/{groupID}/{messageID}.m4a")
   //     Internal backend field for S3 operations
   //     Mobile uses audioUrl (presigned URL) instead
-  //
-  // - transcript: ITranscript | null
-  //     Voice-to-text transcription (Post-MVP feature)
-  //     Structure: { text: string, status: 'pending' | 'completed' | 'failed', processedAt: Date }
-  //     Will be needed when implementing transcription feature
-  //     Currently always null in backend
-  }
+}

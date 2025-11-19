@@ -1,4 +1,4 @@
-import { IVoiceMessage } from '../models/VoiceMessage';
+import { IVoiceMessage, ITranscript } from '../models/VoiceMessage';
 import { User } from '../models/User';
 import { config } from '../config';
 
@@ -18,6 +18,7 @@ export interface MessageResponse {
   expiresAt: string;
   playedBy: string[];
   audioUrl: string;
+  transcript: ITranscript | null;
 }
 
 /**
@@ -61,6 +62,7 @@ export async function formatMessageWithAudioUrl(
     expiresAt: message.expiresAt.toISOString(),
     playedBy: message.playedBy,
     audioUrl,
+    transcript: message.transcript,
   };
 }
 

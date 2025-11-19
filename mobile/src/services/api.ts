@@ -42,6 +42,7 @@ import type {
   // Common
   ErrorResponse,
 } from '../types/api';
+import type { ITranscript } from '../types/VoiceMessage';
 
 // ═════════════════════════════════════════════════════════════════════════════
 // AXIOS INSTANCE CONFIGURATION
@@ -364,18 +365,21 @@ export const messagesApi = {
    * @param groupId - Group to send message to
    * @param messageId - Message ID from getUploadUrl()
    * @param duration - Audio duration in seconds
+   * @param transcript - Optional transcript from on-device speech recognition
    * @returns Created message with playback URL
    */
   createMessage: async (
     groupId: string,
     messageId: string,
-    duration: number
+    duration: number,
+    transcript?: ITranscript | null
   ): Promise<CreateMessageResponse> => {
     const response = await retryRequest(async () => {
       return await apiClient.post<CreateMessageResponse>('/messages', {
         groupID: groupId,
         messageID: messageId,
         duration,
+        transcript,
       } as CreateMessageRequest);
     });
     return response.data;

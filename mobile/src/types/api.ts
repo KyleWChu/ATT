@@ -10,7 +10,7 @@
 
 import { User } from './User';
 import { Group, GroupMember } from './Group';
-import { VoiceMessage } from './VoiceMessage';
+import { VoiceMessage, ITranscript } from './VoiceMessage';
 
 // ═════════════════════════════════════════════════════════════════════════════
 // COMMON TYPES
@@ -212,6 +212,9 @@ export interface CreateMessageRequest {
 
   /** Audio duration in seconds (1-300 seconds) */
   duration: number;
+
+  /** Optional transcript from on-device speech recognition */
+  transcript?: ITranscript | null;
 }
 
 /**
