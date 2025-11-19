@@ -120,7 +120,7 @@ describe('Authentication Flow', () => {
 
     // Step 7: Should show error message
     // Note: Error message text may vary - adjust based on actual implementation
-    await waitFor(element(by.text('Invalid verification code')).or(by.text('Verification failed')))
+    await waitFor(element(by.text('Invalid verification code')))
       .toBeVisible()
       .withTimeout(5000);
 

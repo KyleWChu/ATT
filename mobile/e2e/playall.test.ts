@@ -192,10 +192,13 @@ describe('Play All Feature', () => {
     // Step 4: Wait for first message to complete (mocked - fast forward)
     // In mock mode, we might simulate completion quickly
     // Or we can use skip button to advance
-    if (await element(by.id('playall-skip-button')).isVisible()) {
+    try {
+      await waitFor(element(by.id('playall-skip-button')))
+        .toBeVisible()
+        .withTimeout(1000);
       await tapButton('playall-skip-button');
-    } else {
-      // Wait for auto-advance (mock should make this fast)
+    } catch {
+      // No skip button - wait for auto-advance (mock should make this fast)
       await wait(3000);
     }
 
@@ -208,9 +211,12 @@ describe('Play All Feature', () => {
     // await expectTextVisible('2 of 3');
 
     // Step 7: Skip to third message
-    if (await element(by.id('playall-skip-button')).isVisible()) {
+    try {
+      await waitFor(element(by.id('playall-skip-button')))
+        .toBeVisible()
+        .withTimeout(1000);
       await tapButton('playall-skip-button');
-    } else {
+    } catch {
       await wait(3000);
     }
 
@@ -220,9 +226,12 @@ describe('Play All Feature', () => {
       .withTimeout(5000);
 
     // Step 9: Skip or wait for last message to complete
-    if (await element(by.id('playall-skip-button')).isVisible()) {
+    try {
+      await waitFor(element(by.id('playall-skip-button')))
+        .toBeVisible()
+        .withTimeout(1000);
       await tapButton('playall-skip-button');
-    } else {
+    } catch {
       await wait(3000);
     }
 
