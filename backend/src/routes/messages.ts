@@ -1226,31 +1226,53 @@ router.get(
       res.setHeader('Accept-Ranges', 'bytes');
       res.setHeader('Cache-Control', 'private, max-age=3600');
 
-      // Stream S3 response body to client
       // Convert AWS SDK stream to Node.js Readable if needed
+      let readableStream: Readable;
       if (stream instanceof Readable) {
-        stream.pipe(res);
+        readableStream = stream;
+      } else if (typeof stream[Symbol.asyncIterator] === 'function') {
+        // AWS SDK v3 streams are async iterables
+        readableStream = Readable.from(stream);
       } else {
-        // AWS SDK v3 returns a different stream type
-        Readable.from(stream as any).pipe(res);
+        throw new Error('Unexpected stream type from S3');
       }
 
-      // Handle stream errors
-      stream.on('error', (error: Error) => {
+      // Clean up S3 stream if client disconnects (prevents memory leak)
+      res.on('close', () => {
+        if (!readableStream.destroyed) {
+          readableStream.destroy();
+          console.log('🧹 Stream cleaned up after client disconnect:', {
+            timestamp: new Date().toISOString(),
+            userId,
+            messageID,
+          });
+        }
+      });
+
+      // Handle stream errors BEFORE piping (critical for error handling)
+      readableStream.on('error', (error: Error) => {
         console.error('❌ Audio stream error:', {
           timestamp: new Date().toISOString(),
           userId,
           messageID,
           error: error.message,
+          stack: error.stack,
         });
 
         if (!res.headersSent) {
+          // Headers not sent yet - can send error response
           res.status(500).json({
             error: 'InternalServerError',
             message: 'Failed to stream audio',
           });
+        } else {
+          // Headers already sent - forcefully end response
+          res.end();
         }
       });
+
+      // NOW pipe to response (after error handlers are attached)
+      readableStream.pipe(res);
 
     } catch (error) {
       console.error('❌ Audio proxy error:', {

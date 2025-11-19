@@ -1,5 +1,6 @@
 import { S3Client, PutObjectCommand, GetObjectCommand, HeadObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { Readable } from 'stream';
 import { config } from '../config';
 import { S3_PRESIGNED_PUT_EXPIRY_SECONDS, S3_PRESIGNED_GET_EXPIRY_SECONDS } from '../constants';
 
@@ -319,8 +320,17 @@ export async function downloadS3Object(
     const contentRange = response.ContentRange; // e.g., "bytes 0-1023/175270"
     const isPartial = !!range;
 
+    // Validate stream exists
     if (!stream) {
       throw new Error('No stream returned from S3');
+    }
+
+    // Validate stream is readable (either Node.js Readable or AWS SDK async iterable)
+    const isReadable = stream instanceof Readable;
+    const isAsyncIterable = typeof (stream as any)[Symbol.asyncIterator] === 'function';
+
+    if (!isReadable && !isAsyncIterable) {
+      throw new Error('Invalid stream type returned from S3');
     }
 
     return {
