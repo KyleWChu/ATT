@@ -83,6 +83,17 @@ export default function GroupChatScreen() {
     }
   }, [currentGroup?.groupID]);
 
+  // MEMORY LEAK FIX: Clean up audio player when unmounting
+  useEffect(() => {
+    return () => {
+      console.log('[GroupChatScreen] Unmounting - stopping audio playback');
+      // Stop any playing audio and clean up event listeners
+      audioPlayer.stop().catch((error) => {
+        console.error('[GroupChatScreen] Failed to stop audio on unmount:', error);
+      });
+    };
+  }, []);
+
   // ─────────────────────────────────────────────────────────────────────────
   // DATA FETCHING
   // ─────────────────────────────────────────────────────────────────────────

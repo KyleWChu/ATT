@@ -56,6 +56,9 @@ let areEventListenersSetup = false;
 let currentMessages: VoiceMessage[] = [];
 let eventCallbacks: AudioPlayerEvents = {};
 
+// Store event listener subscriptions for cleanup
+let eventSubscriptions: any[] = [];
+
 // ═════════════════════════════════════════════════════════════════════════════
 // INITIALIZATION
 // ═════════════════════════════════════════════════════════════════════════════
@@ -144,7 +147,7 @@ function setupEventListeners(): void {
   console.log('[AudioPlayer] Setting up event listeners...');
 
   // Track change event - fires when moving to next/previous track
-  TrackPlayer.addEventListener(Event.PlaybackTrackChanged, async (event) => {
+  const trackChangeSubscription = TrackPlayer.addEventListener(Event.PlaybackTrackChanged, async (event) => {
     // event.track is the NEW track index
     // event.lastTrack is the PREVIOUS track index (can be undefined)
     const currentIndex = event.track ?? 0;
@@ -159,9 +162,10 @@ function setupEventListeners(): void {
       eventCallbacks.onTrackChange(currentIndex, previousIndex);
     }
   });
+  eventSubscriptions.push(trackChangeSubscription);
 
   // Playback state change event
-  TrackPlayer.addEventListener(Event.PlaybackState, async (event) => {
+  const playbackStateSubscription = TrackPlayer.addEventListener(Event.PlaybackState, async (event) => {
     const isPlaying = event.state === State.Playing;
     console.log(`[AudioPlayer] Playback state: ${event.state} (playing: ${isPlaying})`);
 
@@ -170,9 +174,10 @@ function setupEventListeners(): void {
       eventCallbacks.onPlaybackStateChange(isPlaying);
     }
   });
+  eventSubscriptions.push(playbackStateSubscription);
 
   // Error events
-  TrackPlayer.addEventListener(Event.PlaybackError, async (event) => {
+  const errorSubscription = TrackPlayer.addEventListener(Event.PlaybackError, async (event) => {
     console.error('[AudioPlayer] Playback error:', event);
 
     if (eventCallbacks.onError) {
@@ -197,10 +202,39 @@ function setupEventListeners(): void {
       console.error('[AudioPlayer] Failed to handle playback error:', error);
     }
   });
+  eventSubscriptions.push(errorSubscription);
 
   // Mark listeners as set up to prevent duplicates
   areEventListenersSetup = true;
   console.log('[AudioPlayer] Event listeners setup complete');
+}
+
+/**
+ * Clean up event listeners
+ *
+ * CRITICAL: This removes all TrackPlayer event listeners to prevent memory leaks.
+ * Call this when stopping playback or when the app no longer needs audio playback.
+ */
+function cleanupEventListeners(): void {
+  if (!areEventListenersSetup) {
+    console.log('[AudioPlayer] No event listeners to clean up');
+    return;
+  }
+
+  console.log('[AudioPlayer] Cleaning up event listeners...');
+
+  // Remove all event listener subscriptions
+  eventSubscriptions.forEach((subscription) => {
+    subscription.remove();
+  });
+
+  // Clear subscriptions array
+  eventSubscriptions = [];
+
+  // Reset flag
+  areEventListenersSetup = false;
+
+  console.log('[AudioPlayer] Event listeners cleaned up');
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -327,11 +361,16 @@ export async function pause(): Promise<void> {
  * Stop playback and clear queue
  *
  * Call this when closing PlayAllScreen.
+ * CRITICAL: This also cleans up event listeners to prevent memory leaks.
  */
 export async function stop(): Promise<void> {
   try {
     await TrackPlayer.reset(); // Stop and clear queue
     currentMessages = [];
+
+    // CRITICAL: Clean up event listeners to prevent memory leaks
+    cleanupEventListeners();
+
     console.log('[AudioPlayer] Playback stopped and queue cleared');
   } catch (error: any) {
     console.error('[AudioPlayer] Failed to stop:', error);
@@ -443,6 +482,9 @@ export const audioPlayer = {
 
   // Event handling
   registerEventCallbacks,
+
+  // Cleanup (for memory leak prevention)
+  cleanup: cleanupEventListeners,
 };
 
 export default audioPlayer;
