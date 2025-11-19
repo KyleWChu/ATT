@@ -54,12 +54,17 @@ export function initializeS3Client(): void {
 
   try {
     // Create S3 client with credentials from environment
+    // CRITICAL: Disable checksum validation to fix iOS playback issues
+    // The AWS SDK v3 adds checksum headers that break react-native-track-player
     s3Client = new S3Client({
       region: config.aws.region,
       credentials: {
         accessKeyId: config.aws.accessKeyId,
         secretAccessKey: config.aws.secretAccessKey,
       },
+      // Disable all checksum features
+      requestChecksumCalculation: 'WHEN_REQUIRED',
+      responseChecksumValidation: 'WHEN_REQUIRED',
     });
 
     console.log('✅ AWS S3 client initialized successfully');
@@ -189,14 +194,22 @@ export async function generatePresignedGetUrl(key: string): Promise<string> {
     const client = getS3Client();
 
     // Create GetObject command
+    // CRITICAL: ChecksumMode must not be set to avoid adding x-amz-checksum-mode header
     const command = new GetObjectCommand({
       Bucket: config.s3.bucketName,
       Key: key,
+      // Explicitly omit ChecksumMode to prevent checksum headers in presigned URL
     });
 
     // Generate presigned URL with 60-minute expiration
+    // Note: signableHeaders explicitly lists which headers to sign
+    // Omitting checksum headers prevents them from being added to the URL
     const presignedUrl = await getSignedUrl(client, command, {
       expiresIn: S3_PRESIGNED_GET_EXPIRY_SECONDS,
+      // Only sign essential headers (not checksum-related ones)
+      signableHeaders: new Set(['host']),
+      // Prevent SDK from adding non-signable headers
+      unhoistableHeaders: new Set(['x-amz-checksum-mode', 'x-id']),
     });
 
     return presignedUrl;

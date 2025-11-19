@@ -339,7 +339,7 @@ export const messagesApi = {
     await retryRequest(async () => {
       return await axios.put(uploadUrl, audioBlob, {
         headers: {
-          'Content-Type': 'audio/m4a', // or 'audio/mp4' depending on format
+          'Content-Type': 'audio/mp4', // Standard MIME type for .m4a files (AAC in MP4 container)
         },
       });
     });
