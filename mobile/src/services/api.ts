@@ -332,38 +332,30 @@ export const messagesApi = {
    * @param duration - Audio duration in seconds
    */
   uploadAudioToS3: async (uploadUrl: string, audioFileUri: string, duration: number): Promise<void> => {
-    console.log('[API] Reading audio file for upload:', { audioFileUri });
+    console.log('[API] Uploading audio file to S3:', { audioFileUri });
 
-    // Read audio file as base64 using Expo FileSystem
-    // This properly handles file:// URIs on iOS (unlike fetch())
-    const base64Audio = await FileSystem.readAsStringAsync(audioFileUri, {
-      encoding: 'base64',
-    });
-
-    // Convert base64 to binary blob for S3 upload
-    const binaryString = atob(base64Audio);
-    const bytes = new Uint8Array(binaryString.length);
-    for (let i = 0; i < binaryString.length; i++) {
-      bytes[i] = binaryString.charCodeAt(i);
-    }
-    const audioBlob = new Blob([bytes], { type: 'audio/mp4' });
-
-    console.log('[API] Uploading audio to S3:', {
-      originalFileUri: audioFileUri,
-      blobSize: audioBlob.size,
-      blobType: audioBlob.type,
-    });
-
-    // Upload directly to S3 using presigned URL (no JWT needed)
+    // Use FileSystem.uploadAsync for proper binary file upload on React Native
+    // This correctly handles file:// URIs and binary data on iOS
     await retryRequest(async () => {
-      return await axios.put(uploadUrl, audioBlob, {
+      const uploadResult = await FileSystem.uploadAsync(uploadUrl, audioFileUri, {
+        httpMethod: 'PUT',
         headers: {
           'Content-Type': 'audio/mp4', // Standard MIME type for .m4a files (AAC in MP4 container)
         },
       });
-    });
 
-    console.log('[API] S3 upload complete');
+      console.log('[API] S3 upload complete:', {
+        status: uploadResult.status,
+        bodyLength: uploadResult.body?.length || 0,
+      });
+
+      // Check if upload was successful (2xx status code)
+      if (uploadResult.status < 200 || uploadResult.status >= 300) {
+        throw new Error(`S3 upload failed with status ${uploadResult.status}`);
+      }
+
+      return uploadResult;
+    });
   },
 
   /**
