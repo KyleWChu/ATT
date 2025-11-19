@@ -190,6 +190,8 @@ export async function typeIntoInput(testID: string, text: string): Promise<void>
     // Remove +1 prefix if present (country code is already selected)
     const digits = text.replace(/^\+1/, '');
     await element(by.id(testID)).replaceText(digits);
+    // Wait for paste logic to complete and inputs to update
+    await new Promise(resolve => setTimeout(resolve, 500));
   } else {
     await element(by.id(testID)).typeText(text);
   }
@@ -199,6 +201,10 @@ export async function typeIntoInput(testID: string, text: string): Promise<void>
  * Tap button and wait for response
  */
 export async function tapButton(testID: string): Promise<void> {
+  // Wait for button to be visible and potentially enabled
+  await waitFor(element(by.id(testID)))
+    .toBeVisible()
+    .withTimeout(5000);
   await element(by.id(testID)).tap();
 }
 
