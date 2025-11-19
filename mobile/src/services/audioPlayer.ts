@@ -52,6 +52,7 @@ export interface AudioPlayerEvents {
 // ═════════════════════════════════════════════════════════════════════════════
 
 let isPlayerInitialized = false;
+let areEventListenersSetup = false;
 let currentMessages: VoiceMessage[] = [];
 let eventCallbacks: AudioPlayerEvents = {};
 
@@ -131,8 +132,17 @@ export function registerEventCallbacks(callbacks: AudioPlayerEvents): void {
  *
  * Listens to track changes and playback state changes.
  * Called internally when playAll() is invoked.
+ * Uses a flag to ensure listeners are only registered once.
  */
 function setupEventListeners(): void {
+  // CRITICAL: Only set up event listeners once to prevent duplicates
+  if (areEventListenersSetup) {
+    console.log('[AudioPlayer] Event listeners already setup - skipping');
+    return;
+  }
+
+  console.log('[AudioPlayer] Setting up event listeners...');
+
   // Track change event - fires when moving to next/previous track
   TrackPlayer.addEventListener(Event.PlaybackTrackChanged, async (event) => {
     // event.track is the NEW track index
@@ -188,6 +198,8 @@ function setupEventListeners(): void {
     }
   });
 
+  // Mark listeners as set up to prevent duplicates
+  areEventListenersSetup = true;
   console.log('[AudioPlayer] Event listeners setup complete');
 }
 
