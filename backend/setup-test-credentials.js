@@ -26,11 +26,15 @@ const userSchema = new mongoose.Schema({
   lastLoginAt: Date,
 }, { timestamps: true });
 
-// Group schema (simplified)
+// Group schema (matches actual Group model)
 const groupSchema = new mongoose.Schema({
   groupID: { type: String, required: true, unique: true },
   name: { type: String, required: true },
-  members: [{ type: String, ref: 'User' }],
+  createdBy: { type: String, required: true },
+  members: [{
+    userID: { type: String, required: true },
+    joinedAt: { type: Date, required: true, default: Date.now },
+  }],
 }, { timestamps: true });
 
 const User = mongoose.model('User', userSchema);
@@ -71,7 +75,7 @@ async function setupTestCredentials() {
 
     // Find or create test group with this user
     console.log('Looking for groups with this user...');
-    let group = await Group.findOne({ members: user.userID });
+    let group = await Group.findOne({ 'members.userID': user.userID });
 
     if (!group) {
       console.log('No groups found. Creating test group...');
@@ -79,7 +83,8 @@ async function setupTestCredentials() {
       group = await Group.create({
         groupID: uuidv4(),
         name: 'Test Group',
-        members: [user.userID],
+        createdBy: user.userID,
+        members: [{ userID: user.userID, joinedAt: new Date() }],
       });
       console.log('✅ Created test group');
     } else {
