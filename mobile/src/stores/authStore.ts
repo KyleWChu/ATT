@@ -73,6 +73,13 @@ interface AuthState {
   clearError: () => void;
 
   /**
+   * Update user's display name
+   * Saves to local storage only (not synced with backend)
+   * @param displayName - New display name (can be empty string)
+   */
+  updateDisplayName: (displayName: string) => Promise<void>;
+
+  /**
    * Handle 401 Unauthorized errors by auto-logging out
    * Called by API interceptor when token is expired/invalid
    */
@@ -226,6 +233,38 @@ export const useAuthStore = create<AuthState>((set, get) => ({
    */
   clearError: (): void => {
     set({ error: null });
+  },
+
+  /**
+   * Update user's display name
+   *
+   * Updates local user data and persists to storage.
+   * Note: This is client-side only and not synced with backend.
+   */
+  updateDisplayName: async (displayName: string): Promise<void> => {
+    const { user } = get();
+    if (!user) {
+      console.error('[Auth Store] Cannot update display name: no user logged in');
+      return;
+    }
+
+    try {
+      console.log('[Auth Store] Updating display name:', displayName);
+
+      // Update user object
+      const updatedUser = { ...user, displayName };
+
+      // Save to storage
+      await storage.saveUserData(updatedUser);
+
+      // Update state
+      set({ user: updatedUser });
+
+      console.log('[Auth Store] Display name updated successfully');
+    } catch (error: any) {
+      console.error('[Auth Store] Failed to update display name:', error);
+      throw error;
+    }
   },
 
   /**

@@ -15,7 +15,7 @@
  * - React Navigation (navigate to verification screen)
  */
 
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   View,
   StyleSheet,
@@ -23,6 +23,7 @@ import {
   Platform,
   ScrollView,
   Alert,
+  TextInput as RNTextInput,
 } from 'react-native';
 import {
   TextInput,
@@ -32,6 +33,8 @@ import {
   HelperText,
   Title,
   Paragraph,
+  Menu,
+  Divider,
 } from 'react-native-paper';
 import { useNavigation } from '@react-navigation/native';
 import { StackNavigationProp } from '@react-navigation/stack';
@@ -59,13 +62,29 @@ export default function LoginScreen() {
   // STATE
   // ─────────────────────────────────────────────────────────────────────────
 
-  const [phoneNumber, setPhoneNumber] = useState('');
+  const [countryCode, setCountryCode] = useState('+1');
+  const [phonePart1, setPhonePart1] = useState(''); // XXX
+  const [phonePart2, setPhonePart2] = useState(''); // XXX
+  const [phonePart3, setPhonePart3] = useState(''); // XXXX
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [menuVisible, setMenuVisible] = useState(false);
+
+  // Refs for auto-advancing between inputs
+  const input1Ref = useRef<RNTextInput>(null);
+  const input2Ref = useRef<RNTextInput>(null);
+  const input3Ref = useRef<RNTextInput>(null);
 
   // ─────────────────────────────────────────────────────────────────────────
-  // VALIDATION
+  // VALIDATION & HELPERS
   // ─────────────────────────────────────────────────────────────────────────
+
+  /**
+   * Construct full E.164 phone number from segments
+   */
+  const getFullPhoneNumber = (): string => {
+    return `${countryCode}${phonePart1}${phonePart2}${phonePart3}`;
+  };
 
   /**
    * Validate phone number format (E.164)
@@ -78,7 +97,17 @@ export default function LoginScreen() {
     return e164Regex.test(phone);
   };
 
-  const hasValidationError = phoneNumber.length > 0 && !validatePhoneNumber(phoneNumber);
+  /**
+   * Check if phone number is complete (all segments filled)
+   */
+  const isPhoneComplete = (): boolean => {
+    return phonePart1.length === 3 && phonePart2.length === 3 && phonePart3.length === 4;
+  };
+
+  const hasValidationError =
+    (phonePart1.length > 0 || phonePart2.length > 0 || phonePart3.length > 0) &&
+    isPhoneComplete() &&
+    !validatePhoneNumber(getFullPhoneNumber());
 
   // ─────────────────────────────────────────────────────────────────────────
   // HANDLERS
@@ -91,25 +120,27 @@ export default function LoginScreen() {
     // Clear previous errors
     setError(null);
 
+    const fullPhoneNumber = getFullPhoneNumber();
+
     // Validate phone number
-    if (!validatePhoneNumber(phoneNumber)) {
-      setError('Please enter a valid phone number in format: +1234567890');
+    if (!validatePhoneNumber(fullPhoneNumber)) {
+      setError('Please enter a valid 10-digit phone number');
       return;
     }
 
     setIsLoading(true);
 
     try {
-      console.log('[LoginScreen] Sending verification code to:', phoneNumber);
+      console.log('[LoginScreen] Sending verification code to:', fullPhoneNumber);
 
       // Send SMS code via Firebase
-      const confirmation = await authService.sendVerificationCode(phoneNumber);
+      const confirmation = await authService.sendVerificationCode(fullPhoneNumber);
 
       console.log('[LoginScreen] Verification code sent successfully');
 
       // Navigate to verification screen
       navigation.navigate('PhoneVerification', {
-        phoneNumber,
+        phoneNumber: fullPhoneNumber,
         confirmation,
       });
     } catch (error) {
@@ -143,11 +174,96 @@ export default function LoginScreen() {
   };
 
   /**
-   * Handle phone number input change
+   * Handle paste event - distribute digits across inputs
    */
-  const handlePhoneChange = (text: string) => {
-    setPhoneNumber(text);
-    setError(null); // Clear error on input change
+  const handlePaste = (text: string) => {
+    // Extract only digits
+    const digits = text.replace(/\D/g, '');
+
+    // Remove country code if present (assumes +1)
+    const phoneDigits = digits.startsWith('1') && digits.length === 11 ? digits.slice(1) : digits;
+
+    if (phoneDigits.length >= 10) {
+      setPhonePart1(phoneDigits.slice(0, 3));
+      setPhonePart2(phoneDigits.slice(3, 6));
+      setPhonePart3(phoneDigits.slice(6, 10));
+      setError(null);
+      // Focus on last input after paste
+      setTimeout(() => input3Ref.current?.focus(), 0);
+    }
+  };
+
+  /**
+   * Handle input change for phone part 1 (first 3 digits)
+   */
+  const handlePart1Change = (text: string) => {
+    // Check if this is a paste operation
+    if (text.length > 3) {
+      handlePaste(text);
+      return;
+    }
+
+    const digits = text.replace(/\D/g, '');
+    setPhonePart1(digits.slice(0, 3));
+    setError(null);
+
+    // Auto-advance to next input when 3 digits entered
+    if (digits.length === 3) {
+      input2Ref.current?.focus();
+    }
+  };
+
+  /**
+   * Handle input change for phone part 2 (middle 3 digits)
+   */
+  const handlePart2Change = (text: string) => {
+    // Check if this is a paste operation
+    if (text.length > 3) {
+      handlePaste(text);
+      return;
+    }
+
+    const digits = text.replace(/\D/g, '');
+    setPhonePart2(digits.slice(0, 3));
+    setError(null);
+
+    // Auto-advance to next input when 3 digits entered
+    if (digits.length === 3) {
+      input3Ref.current?.focus();
+    }
+  };
+
+  /**
+   * Handle key press for phone part 2 - backspace to previous input
+   */
+  const handlePart2KeyPress = (e: any) => {
+    if (e.nativeEvent.key === 'Backspace' && phonePart2.length === 0) {
+      input1Ref.current?.focus();
+    }
+  };
+
+  /**
+   * Handle input change for phone part 3 (last 4 digits)
+   */
+  const handlePart3Change = (text: string) => {
+    // Check if this is a paste operation
+    if (text.length > 4) {
+      handlePaste(text);
+      return;
+    }
+
+    const digits = text.replace(/\D/g, '');
+    setPhonePart3(digits.slice(0, 4));
+    setError(null);
+  };
+
+  /**
+   * Handle key press for phone part 3 - backspace to previous input
+   */
+  const handlePart3KeyPress = (e: any) => {
+    if (e.nativeEvent.key === 'Backspace' && phonePart3.length === 0) {
+      input2Ref.current?.focus();
+    }
   };
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -172,27 +288,93 @@ export default function LoginScreen() {
         {/* Login Card */}
         <Card style={styles.card}>
           <Card.Content>
-            {/* Phone Number Input */}
-            <TextInput
-              label="Phone Number"
-              placeholder="+1234567890"
-              value={phoneNumber}
-              onChangeText={handlePhoneChange}
-              keyboardType="phone-pad"
-              autoCapitalize="none"
-              autoComplete="tel"
-              textContentType="telephoneNumber"
-              mode="outlined"
-              disabled={isLoading}
-              error={hasValidationError || !!error}
-              left={<TextInput.Icon icon="phone" />}
-              style={styles.input}
-            />
+            {/* Country Code Selector */}
+            <Text style={styles.label}>Country</Text>
+            <Menu
+              visible={menuVisible}
+              onDismiss={() => setMenuVisible(false)}
+              anchor={
+                <Button
+                  mode="outlined"
+                  onPress={() => setMenuVisible(true)}
+                  icon="chevron-down"
+                  contentStyle={styles.countryButtonContent}
+                  style={styles.countryButton}
+                  disabled={isLoading}
+                >
+                  +1 🇺🇸 United States
+                </Button>
+              }
+            >
+              <Menu.Item
+                onPress={() => {
+                  setCountryCode('+1');
+                  setMenuVisible(false);
+                }}
+                title="+1 🇺🇸 United States"
+              />
+            </Menu>
+
+            {/* Phone Number Segmented Input */}
+            <Text style={styles.label}>Phone Number</Text>
+            <View style={styles.phoneInputContainer}>
+              {/* Part 1: XXX */}
+              <TextInput
+                ref={input1Ref}
+                value={phonePart1}
+                onChangeText={handlePart1Change}
+                keyboardType="number-pad"
+                maxLength={3}
+                mode="outlined"
+                disabled={isLoading}
+                error={hasValidationError || !!error}
+                style={styles.phoneInputPart}
+                placeholder="555"
+                placeholderTextColor="rgba(0,0,0,0.3)"
+                autoFocus
+              />
+
+              <Text style={styles.phoneSeparator}>-</Text>
+
+              {/* Part 2: XXX */}
+              <TextInput
+                ref={input2Ref}
+                value={phonePart2}
+                onChangeText={handlePart2Change}
+                onKeyPress={handlePart2KeyPress}
+                keyboardType="number-pad"
+                maxLength={3}
+                mode="outlined"
+                disabled={isLoading}
+                error={hasValidationError || !!error}
+                style={styles.phoneInputPart}
+                placeholder="123"
+                placeholderTextColor="rgba(0,0,0,0.3)"
+              />
+
+              <Text style={styles.phoneSeparator}>-</Text>
+
+              {/* Part 3: XXXX */}
+              <TextInput
+                ref={input3Ref}
+                value={phonePart3}
+                onChangeText={handlePart3Change}
+                onKeyPress={handlePart3KeyPress}
+                keyboardType="number-pad"
+                maxLength={4}
+                mode="outlined"
+                disabled={isLoading}
+                error={hasValidationError || !!error}
+                style={styles.phoneInputPartLast}
+                placeholder="4567"
+                placeholderTextColor="rgba(0,0,0,0.3)"
+              />
+            </View>
 
             {/* Validation Error (inline) */}
             {hasValidationError && (
               <HelperText type="error" visible={hasValidationError}>
-                Format: +[country code][number] (e.g., +1234567890)
+                Please enter a valid 10-digit phone number
               </HelperText>
             )}
 
@@ -213,7 +395,7 @@ export default function LoginScreen() {
               mode="contained"
               onPress={handleSendCode}
               loading={isLoading}
-              disabled={isLoading || !phoneNumber || hasValidationError}
+              disabled={isLoading || !isPhoneComplete() || hasValidationError}
               style={styles.button}
               contentStyle={styles.buttonContent}
             >
@@ -265,8 +447,39 @@ const styles = StyleSheet.create({
     elevation: 4,
     borderRadius: 12,
   },
-  input: {
+  label: {
+    fontSize: 14,
+    color: '#666',
+    marginBottom: 8,
+    marginTop: 8,
+  },
+  countryButton: {
+    marginBottom: 16,
+    justifyContent: 'flex-start',
+  },
+  countryButtonContent: {
+    justifyContent: 'space-between',
+    flexDirection: 'row-reverse',
+  },
+  phoneInputContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     marginBottom: 4,
+  },
+  phoneInputPart: {
+    flex: 1,
+    textAlign: 'center',
+  },
+  phoneInputPartLast: {
+    flex: 1.3,
+    textAlign: 'center',
+  },
+  phoneSeparator: {
+    fontSize: 20,
+    color: '#666',
+    marginHorizontal: 4,
+    fontWeight: 'bold',
   },
   infoText: {
     fontSize: 14,

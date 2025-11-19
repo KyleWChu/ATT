@@ -270,6 +270,7 @@ export default function PhoneVerificationScreen() {
               left={<TextInput.Icon icon="lock" />}
               style={styles.input}
               maxLength={6}
+              placeholderTextColor="rgba(0,0,0,0.3)"
             />
 
             {/* Validation Error (inline) */}
@@ -370,7 +371,6 @@ const styles = StyleSheet.create({
     marginBottom: 4,
     fontSize: 20,
     letterSpacing: 4,
-    textAlign: 'center',
   },
   infoText: {
     fontSize: 14,

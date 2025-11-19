@@ -31,6 +31,7 @@ import {
   ActivityIndicator,
   FAB,
   Divider,
+  IconButton,
 } from 'react-native-paper';
 import { useNavigation } from '@react-navigation/native';
 import { StackNavigationProp } from '@react-navigation/stack';
@@ -57,7 +58,7 @@ export default function GroupListScreen() {
   // ─────────────────────────────────────────────────────────────────────────
 
   const { groups, isLoading, error, fetchGroups, setCurrentGroup } = useGroupStore();
-  const { user, logout } = useAuthStore();
+  const { user } = useAuthStore();
 
   // ─────────────────────────────────────────────────────────────────────────
   // EFFECTS
@@ -99,12 +100,12 @@ export default function GroupListScreen() {
   }, [navigation]);
 
   /**
-   * Handle logout button press
+   * Handle profile button press - Navigate to ProfileScreen
    */
-  const handleLogout = useCallback(async () => {
-    console.log('[GroupListScreen] Logout pressed');
-    await logout();
-  }, [logout]);
+  const handleProfile = useCallback(() => {
+    console.log('[GroupListScreen] Profile pressed');
+    navigation.navigate('Profile');
+  }, [navigation]);
 
   // ─────────────────────────────────────────────────────────────────────────
   // RENDER HELPERS
@@ -191,9 +192,13 @@ export default function GroupListScreen() {
       {/* Header */}
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Groups</Text>
-        <TouchableOpacity onPress={handleLogout} style={styles.logoutButton}>
-          <Text style={styles.logoutText}>Logout</Text>
-        </TouchableOpacity>
+        <IconButton
+          icon="account-circle"
+          size={28}
+          iconColor="#ffffff"
+          onPress={handleProfile}
+          style={styles.profileButton}
+        />
       </View>
 
       {/* Error Display */}
@@ -264,14 +269,8 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     color: '#ffffff',
   },
-  logoutButton: {
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-  },
-  logoutText: {
-    fontSize: 14,
-    color: '#ffffff',
-    fontWeight: '600',
+  profileButton: {
+    margin: 0,
   },
 
   // ───────────────────────────────────────────────────────────────────────
