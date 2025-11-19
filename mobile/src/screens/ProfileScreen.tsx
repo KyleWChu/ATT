@@ -52,24 +52,9 @@ export default function ProfileScreen() {
   const { user, updateDisplayName, logout } = useAuthStore();
   const [displayName, setDisplayName] = useState(user?.displayName || '');
   const [isSaving, setIsSaving] = useState(false);
-  const [hasChanges, setHasChanges] = useState(false);
 
-  // ─────────────────────────────────────────────────────────────────────────
-  // EFFECTS
-  // ─────────────────────────────────────────────────────────────────────────
-
-  // Update displayName when user changes
-  useEffect(() => {
-    if (user?.displayName !== undefined) {
-      setDisplayName(user.displayName);
-    }
-  }, [user?.displayName]);
-
-  // Track changes
-  useEffect(() => {
-    const originalName = user?.displayName || '';
-    setHasChanges(displayName.trim() !== originalName);
-  }, [displayName, user?.displayName]);
+  // Compute hasChanges instead of storing in state to avoid loops
+  const hasChanges = displayName.trim() !== (user?.displayName || '');
 
   // ─────────────────────────────────────────────────────────────────────────
   // HANDLERS
