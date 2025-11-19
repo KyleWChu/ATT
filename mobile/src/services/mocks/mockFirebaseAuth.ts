@@ -8,7 +8,7 @@
  * when running in test mode.
  */
 
-import { E2EConfig } from '../config/e2eConfig';
+import { E2EConfig } from '../../config/e2eConfig';
 
 /**
  * Mock confirmation result from sendVerificationCode
