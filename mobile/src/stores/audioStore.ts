@@ -276,9 +276,11 @@ export const useAudioStore = create<AudioState>((set, get) => {
 
     /**
      * Stop playback and clear queue
+     * MEMORY LEAK FIX: This now properly cleans up event listeners via audioPlayer.stop()
      */
     stop: async (): Promise<void> => {
       try {
+        // audioPlayer.stop() now cleans up event listeners
         await audioPlayer.stop();
         set({
           isPlaying: false,
@@ -287,7 +289,7 @@ export const useAudioStore = create<AudioState>((set, get) => {
           hasFinished: false,
           error: null,
         });
-        console.log('[Audio Store] Playback stopped');
+        console.log('[Audio Store] Playback stopped and listeners cleaned up');
       } catch (error: any) {
         console.error('[Audio Store] Failed to stop:', error);
         set({ error: error.message || 'Failed to stop playback' });
@@ -349,8 +351,14 @@ export const useAudioStore = create<AudioState>((set, get) => {
 
     /**
      * Reset store to initial state
+     * MEMORY LEAK FIX: Also cleans up audio player event listeners
      */
     reset: (): void => {
+      // Clean up audio player and event listeners
+      audioPlayer.stop().catch((error) => {
+        console.error('[Audio Store] Failed to stop audio during reset:', error);
+      });
+
       set({
         isPlaying: false,
         currentTrackIndex: null,
