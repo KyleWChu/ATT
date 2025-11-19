@@ -71,6 +71,7 @@ export default function LoginScreen() {
   const [menuVisible, setMenuVisible] = useState(false);
 
   // Refs for auto-advancing between inputs
+  const input1Ref = useRef<RNTextInput>(null);
   const input2Ref = useRef<RNTextInput>(null);
   const input3Ref = useRef<RNTextInput>(null);
 
@@ -233,6 +234,15 @@ export default function LoginScreen() {
   };
 
   /**
+   * Handle key press for phone part 2 - backspace to previous input
+   */
+  const handlePart2KeyPress = (e: any) => {
+    if (e.nativeEvent.key === 'Backspace' && phonePart2.length === 0) {
+      input1Ref.current?.focus();
+    }
+  };
+
+  /**
    * Handle input change for phone part 3 (last 4 digits)
    */
   const handlePart3Change = (text: string) => {
@@ -245,6 +255,15 @@ export default function LoginScreen() {
     const digits = text.replace(/\D/g, '');
     setPhonePart3(digits.slice(0, 4));
     setError(null);
+  };
+
+  /**
+   * Handle key press for phone part 3 - backspace to previous input
+   */
+  const handlePart3KeyPress = (e: any) => {
+    if (e.nativeEvent.key === 'Backspace' && phonePart3.length === 0) {
+      input2Ref.current?.focus();
+    }
   };
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -301,6 +320,7 @@ export default function LoginScreen() {
             <View style={styles.phoneInputContainer}>
               {/* Part 1: XXX */}
               <TextInput
+                ref={input1Ref}
                 value={phonePart1}
                 onChangeText={handlePart1Change}
                 keyboardType="number-pad"
@@ -321,6 +341,7 @@ export default function LoginScreen() {
                 ref={input2Ref}
                 value={phonePart2}
                 onChangeText={handlePart2Change}
+                onKeyPress={handlePart2KeyPress}
                 keyboardType="number-pad"
                 maxLength={3}
                 mode="outlined"
@@ -338,6 +359,7 @@ export default function LoginScreen() {
                 ref={input3Ref}
                 value={phonePart3}
                 onChangeText={handlePart3Change}
+                onKeyPress={handlePart3KeyPress}
                 keyboardType="number-pad"
                 maxLength={4}
                 mode="outlined"
