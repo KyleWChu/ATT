@@ -206,7 +206,7 @@ async function messageToTrack(message: VoiceMessage, index: number): Promise<Tra
   // Load JWT token for authenticated proxy requests
   const token = await storage.loadToken();
 
-  return {
+  const track = {
     id: message.messageID, // Use messageID as track ID
     url: message.audioUrl, // Proxy URL (e.g., http://localhost:3000/messages/{id}/audio)
     title: `Message from ${message.senderPhoneNumber}`,
@@ -221,6 +221,16 @@ async function messageToTrack(message: VoiceMessage, index: number): Promise<Tra
         }
       : undefined,
   };
+
+  console.log('[AudioPlayer] Created track:', {
+    id: track.id,
+    url: track.url,
+    hasToken: !!token,
+    hasHeaders: !!track.headers,
+    headerKeys: track.headers ? Object.keys(track.headers) : [],
+  });
+
+  return track;
 }
 
 /**
