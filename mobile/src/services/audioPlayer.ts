@@ -27,6 +27,7 @@ import TrackPlayer, {
   RepeatMode,
 } from 'react-native-track-player';
 import { VoiceMessage } from '../types';
+import { storage } from './storage';
 
 // ═════════════════════════════════════════════════════════════════════════════
 // TYPE DEFINITIONS
@@ -199,18 +200,37 @@ function setupEventListeners(): void {
  *
  * @param message - Voice message to convert
  * @param index - Index in queue (for unique ID)
- * @returns TrackPlayer Track object
+ * @returns TrackPlayer Track object with authentication headers
  */
-function messageToTrack(message: VoiceMessage, index: number): Track {
-  return {
+async function messageToTrack(message: VoiceMessage, index: number): Promise<Track> {
+  // Load JWT token for authenticated proxy requests
+  const token = await storage.loadToken();
+
+  const track = {
     id: message.messageID, // Use messageID as track ID
-    url: message.audioUrl, // Presigned S3 URL
+    url: message.audioUrl, // Proxy URL (e.g., http://localhost:3000/messages/{id}/audio)
     title: `Message from ${message.senderPhoneNumber}`,
     artist: message.senderPhoneNumber,
     duration: message.duration,
     // Additional metadata for UI
     artwork: undefined, // No artwork for voice messages
+    // CRITICAL: Include Authorization header for proxy endpoint
+    headers: token
+      ? {
+          Authorization: `Bearer ${token}`,
+        }
+      : undefined,
   };
+
+  console.log('[AudioPlayer] Created track:', {
+    id: track.id,
+    url: track.url,
+    hasToken: !!token,
+    hasHeaders: !!track.headers,
+    headerKeys: track.headers ? Object.keys(track.headers) : [],
+  });
+
+  return track;
 }
 
 /**
@@ -243,9 +263,9 @@ export async function playAll(messages: VoiceMessage[]): Promise<void> {
     // Reset player state
     await TrackPlayer.reset();
 
-    // Convert messages to tracks
-    const tracks: Track[] = messages.map((message, index) =>
-      messageToTrack(message, index)
+    // Convert messages to tracks (with authentication headers)
+    const tracks: Track[] = await Promise.all(
+      messages.map((message, index) => messageToTrack(message, index))
     );
 
     // Add tracks to queue

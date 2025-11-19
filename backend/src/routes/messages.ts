@@ -8,8 +8,9 @@ import { VoiceMessage } from '../models/VoiceMessage';
 import { User } from '../models/User';
 import { isUserMemberOfGroup } from '../helpers/groupHelpers';
 import { formatMessageWithAudioUrl, formatMessagesWithAudioUrls } from '../helpers/messageHelpers';
-import { generateS3Key, generatePresignedPutUrl, verifyS3ObjectExists } from '../services/s3';
+import { generateS3Key, generatePresignedPutUrl, verifyS3ObjectExists, downloadS3Object } from '../services/s3';
 import { S3_PRESIGNED_PUT_EXPIRY_SECONDS, AUDIO_MAX_DURATION_SECONDS } from '../constants';
+import { Readable } from 'stream';
 
 /**
  * ╔══════════════════════════════════════════════════════════════════════════╗
@@ -1077,6 +1078,217 @@ router.put(
         error: 'InternalServerError',
         message: 'Failed to mark message as played. Please try again.',
       });
+    }
+  }
+);
+
+/**
+ * ============================================================================
+ * GET /messages/:messageID/audio - Audio Proxy Endpoint
+ * ============================================================================
+ */
+
+/**
+ * GET /messages/:messageID/audio
+ *
+ * Proxies audio file downloads from S3 through the backend.
+ * Returns clean URLs without AWS query parameters for iOS compatibility.
+ *
+ * Flow:
+ * 1. Extract messageID from URL params
+ * 2. Find message by messageID
+ * 3. Verify message exists
+ * 4. Find group by message.groupID
+ * 5. Verify user is a member of the group
+ * 6. Download audio from S3 as stream
+ * 7. Stream audio to client with proper headers
+ *
+ * URL Parameters:
+ * - messageID: The messageID (UUID) of the message
+ *
+ * Success Response (200):
+ * - Content-Type: audio/mp4
+ * - Content-Length: <file size>
+ * - Accept-Ranges: bytes
+ * - Body: Audio file stream
+ *
+ * Error Responses:
+ * - 401 Unauthorized: Invalid or missing JWT token
+ * - 404 Not Found: Message doesn't exist OR user not a member OR audio file not in S3
+ * - 500 Internal Server Error: S3 download error
+ *
+ * Security:
+ * - Requires valid JWT token (authMiddleware)
+ * - Only group members can download audio
+ * - Returns 404 for unauthorized access (privacy-first design)
+ *
+ * iOS Compatibility:
+ * - Clean URL without AWS query parameters
+ * - Standard HTTP streaming with range support
+ * - Works with react-native-track-player
+ *
+ * Performance:
+ * - Streams data directly from S3 (no buffering)
+ * - Minimal memory footprint
+ * - Backend acts as authentication proxy only
+ */
+router.get(
+  '/messages/:messageID/audio',
+  authMiddleware,
+  async (req: Request, res: Response) => {
+    try {
+      const userId = req.userId!; // Guaranteed by authMiddleware
+      const { messageID } = req.params;
+
+      // Step 1: Find message by messageID
+      const message = await VoiceMessage.findOne({ messageID });
+
+      // Step 2: Verify message exists
+      if (!message) {
+        console.error('❌ Audio proxy failed: Message not found', {
+          timestamp: new Date().toISOString(),
+          userId,
+          messageID,
+        });
+
+        res.status(404).json({
+          error: 'NotFound',
+          message: 'Message not found',
+        });
+        return;
+      }
+
+      // Step 3: Find group by message.groupID
+      const group = await Group.findOne({ groupID: message.groupID });
+
+      // Step 4: Verify group exists
+      if (!group) {
+        console.error('❌ Audio proxy failed: Group not found', {
+          timestamp: new Date().toISOString(),
+          userId,
+          messageID,
+          groupID: message.groupID,
+        });
+
+        res.status(404).json({
+          error: 'NotFound',
+          message: 'Audio not found',
+        });
+        return;
+      }
+
+      // Step 5: Verify user is a member of the group
+      if (!isUserMemberOfGroup(group, userId)) {
+        console.error('❌ Audio proxy failed: User is not a member', {
+          timestamp: new Date().toISOString(),
+          userId,
+          messageID,
+          groupID: message.groupID,
+        });
+
+        res.status(404).json({
+          error: 'NotFound',
+          message: 'Audio not found',
+        });
+        return;
+      }
+
+      // Step 6: Check for Range header (iOS TrackPlayer uses this for seeking/buffering)
+      const rangeHeader = req.headers.range;
+
+      // Step 7: Download audio from S3 (with optional range support)
+      const { stream, contentType, contentLength, contentRange, isPartial } = await downloadS3Object(
+        message.audioKey,
+        rangeHeader
+      );
+
+      console.log('✅ Audio proxy streaming:', {
+        timestamp: new Date().toISOString(),
+        userId,
+        messageID,
+        groupID: message.groupID,
+        contentType,
+        contentLength,
+        isPartial,
+        range: rangeHeader || 'full',
+      });
+
+      // Step 8: Set response status and headers for audio streaming
+      if (isPartial && contentRange) {
+        res.status(206); // Partial Content
+        res.setHeader('Content-Range', contentRange);
+      } else {
+        res.status(200); // OK (full file)
+      }
+
+      res.setHeader('Content-Type', contentType);
+      res.setHeader('Content-Length', contentLength);
+      res.setHeader('Accept-Ranges', 'bytes');
+      res.setHeader('Cache-Control', 'private, max-age=3600');
+
+      // Convert AWS SDK stream to Node.js Readable if needed
+      let readableStream: Readable;
+      if (stream instanceof Readable) {
+        readableStream = stream;
+      } else if (typeof stream[Symbol.asyncIterator] === 'function') {
+        // AWS SDK v3 streams are async iterables
+        readableStream = Readable.from(stream);
+      } else {
+        throw new Error('Unexpected stream type from S3');
+      }
+
+      // Clean up S3 stream if client disconnects (prevents memory leak)
+      res.on('close', () => {
+        if (!readableStream.destroyed) {
+          readableStream.destroy();
+          console.log('🧹 Stream cleaned up after client disconnect:', {
+            timestamp: new Date().toISOString(),
+            userId,
+            messageID,
+          });
+        }
+      });
+
+      // Handle stream errors BEFORE piping (critical for error handling)
+      readableStream.on('error', (error: Error) => {
+        console.error('❌ Audio stream error:', {
+          timestamp: new Date().toISOString(),
+          userId,
+          messageID,
+          error: error.message,
+          stack: error.stack,
+        });
+
+        if (!res.headersSent) {
+          // Headers not sent yet - can send error response
+          res.status(500).json({
+            error: 'InternalServerError',
+            message: 'Failed to stream audio',
+          });
+        } else {
+          // Headers already sent - forcefully end response
+          res.end();
+        }
+      });
+
+      // NOW pipe to response (after error handlers are attached)
+      readableStream.pipe(res);
+
+    } catch (error) {
+      console.error('❌ Audio proxy error:', {
+        timestamp: new Date().toISOString(),
+        userId: req.userId,
+        messageID: req.params.messageID,
+        error: error instanceof Error ? error.message : 'Unknown error',
+        stack: error instanceof Error ? error.stack : undefined,
+      });
+
+      if (!res.headersSent) {
+        res.status(500).json({
+          error: 'InternalServerError',
+          message: 'Failed to download audio',
+        });
+      }
     }
   }
 );

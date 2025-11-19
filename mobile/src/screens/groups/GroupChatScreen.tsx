@@ -40,6 +40,7 @@ import { useGroupStore } from '../../stores/groupStore';
 import { api } from '../../services/api';
 import { VoiceMessage } from '../../types';
 import type { MainStackParamList } from '../../navigation/AppNavigator';
+import { audioPlayer } from '../../services/audioPlayer';
 
 type GroupChatNavigationProp = StackNavigationProp<MainStackParamList, 'GroupChat'>;
 type GroupChatRouteProp = RouteProp<MainStackParamList, 'GroupChat'>;
@@ -161,6 +162,23 @@ export default function GroupChatScreen() {
     navigation.goBack();
   }, [navigation]);
 
+  /**
+   * Handle play individual message
+   */
+  const handlePlayMessage = useCallback(async (message: VoiceMessage) => {
+    try {
+      console.log('[GroupChatScreen] Playing message:', message.messageID);
+
+      // Play this single message
+      await audioPlayer.playAll([message]);
+
+      // TODO: Mark as played after playback completes (future enhancement)
+    } catch (error: any) {
+      console.error('[GroupChatScreen] Failed to play message:', error);
+      // Show error to user (could add Alert here)
+    }
+  }, []);
+
   // ─────────────────────────────────────────────────────────────────────────
   // RENDER HELPERS
   // ─────────────────────────────────────────────────────────────────────────
@@ -186,7 +204,7 @@ export default function GroupChatScreen() {
         <TouchableOpacity
           style={styles.messageItem}
           activeOpacity={0.7}
-          // TODO: Add onPress to play single message (future enhancement)
+          onPress={() => handlePlayMessage(message)}
         >
           <View style={styles.messageContent}>
             {/* Sender Info */}
@@ -205,7 +223,7 @@ export default function GroupChatScreen() {
         <Divider />
       </>
     );
-  }, []);
+  }, [handlePlayMessage]);
 
   /**
    * Render empty state

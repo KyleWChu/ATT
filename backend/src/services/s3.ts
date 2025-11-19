@@ -1,5 +1,6 @@
 import { S3Client, PutObjectCommand, GetObjectCommand, HeadObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { Readable } from 'stream';
 import { config } from '../config';
 import { S3_PRESIGNED_PUT_EXPIRY_SECONDS, S3_PRESIGNED_GET_EXPIRY_SECONDS } from '../constants';
 
@@ -54,12 +55,19 @@ export function initializeS3Client(): void {
 
   try {
     // Create S3 client with credentials from environment
+    // CRITICAL: Disable checksum validation to fix iOS playback issues
+    // The AWS SDK v3 adds checksum headers that break react-native-track-player
     s3Client = new S3Client({
       region: config.aws.region,
       credentials: {
         accessKeyId: config.aws.accessKeyId,
         secretAccessKey: config.aws.secretAccessKey,
       },
+      // Disable all checksum features
+      requestChecksumCalculation: 'WHEN_REQUIRED',
+      responseChecksumValidation: 'WHEN_REQUIRED',
+      // Force virtual-hosted-style URLs
+      forcePathStyle: false,
     });
 
     console.log('✅ AWS S3 client initialized successfully');
@@ -189,14 +197,22 @@ export async function generatePresignedGetUrl(key: string): Promise<string> {
     const client = getS3Client();
 
     // Create GetObject command
+    // CRITICAL: ChecksumMode must not be set to avoid adding x-amz-checksum-mode header
     const command = new GetObjectCommand({
       Bucket: config.s3.bucketName,
       Key: key,
+      // Explicitly omit ChecksumMode to prevent checksum headers in presigned URL
     });
 
     // Generate presigned URL with 60-minute expiration
+    // Use unhoistableHeaders to keep AWS params out of the signature
+    // This prevents iOS from needing to send these headers
     const presignedUrl = await getSignedUrl(client, command, {
       expiresIn: S3_PRESIGNED_GET_EXPIRY_SECONDS,
+      // Explicitly set which headers to sign (minimal set)
+      signableHeaders: new Set(['host']),
+      // Move AWS-specific headers out of signature requirements
+      unhoistableHeaders: new Set(['x-amz-checksum-mode', 'x-id']),
     });
 
     return presignedUrl;
@@ -246,6 +262,92 @@ export async function verifyS3ObjectExists(key: string): Promise<boolean> {
     // Other errors (permissions, network, etc.) should be logged and re-thrown
     console.error('❌ Failed to verify S3 object existence:', error);
     throw new Error('Failed to verify audio file');
+  }
+}
+
+/**
+ * Download S3 Object as Stream
+ *
+ * Downloads an audio file from S3 and returns it as a readable stream.
+ * This is used by the audio proxy endpoint to stream audio to clients.
+ * Supports HTTP Range requests for seeking and buffering.
+ *
+ * @param key - The S3 key of the file to download
+ * @param range - Optional HTTP Range header value (e.g., "bytes=0-1023")
+ * @returns Promise resolving to an object with the stream and metadata
+ * @throws {Error} If download fails or object doesn't exist
+ *
+ * @example
+ * ```typescript
+ * // Full file download
+ * const { stream, contentType, contentLength } = await downloadS3Object(audioKey);
+ * stream.pipe(res);
+ *
+ * // Range request (partial content)
+ * const { stream, contentType, contentLength, contentRange } = await downloadS3Object(audioKey, 'bytes=0-1023');
+ * res.status(206); // Partial Content
+ * res.setHeader('Content-Range', contentRange);
+ * stream.pipe(res);
+ * ```
+ */
+export async function downloadS3Object(
+  key: string,
+  range?: string
+): Promise<{
+  stream: any;
+  contentType: string;
+  contentLength: number;
+  contentRange?: string;
+  isPartial: boolean;
+}> {
+  try {
+    const client = getS3Client();
+
+    // Create GetObject command with optional Range parameter
+    const command = new GetObjectCommand({
+      Bucket: config.s3.bucketName,
+      Key: key,
+      Range: range, // S3 Range header (e.g., "bytes=0-1023")
+    });
+
+    // Execute the command
+    const response = await client.send(command);
+
+    // Extract stream and metadata
+    const stream = response.Body;
+    const contentType = response.ContentType || 'audio/mp4';
+    const contentLength = response.ContentLength || 0;
+    const contentRange = response.ContentRange; // e.g., "bytes 0-1023/175270"
+    const isPartial = !!range;
+
+    // Validate stream exists
+    if (!stream) {
+      throw new Error('No stream returned from S3');
+    }
+
+    // Validate stream is readable (either Node.js Readable or AWS SDK async iterable)
+    const isReadable = stream instanceof Readable;
+    const isAsyncIterable = typeof (stream as any)[Symbol.asyncIterator] === 'function';
+
+    if (!isReadable && !isAsyncIterable) {
+      throw new Error('Invalid stream type returned from S3');
+    }
+
+    return {
+      stream,
+      contentType,
+      contentLength,
+      contentRange,
+      isPartial,
+    };
+  } catch (error: any) {
+    // Check if error is NoSuchKey (object doesn't exist)
+    if (error.name === 'NoSuchKey' || error.$metadata?.httpStatusCode === 404) {
+      throw new Error('Audio file not found in S3');
+    }
+
+    console.error('❌ Failed to download S3 object:', error);
+    throw new Error('Failed to download audio file');
   }
 }
 

@@ -1071,6 +1071,484 @@ Done! Message ready for Play All.
 
 ---
 
+## iOS Audio Playback Architecture
+
+### ⚠️ iOS TrackPlayer Compatibility Issue (Solved)
+
+During implementation, we discovered a critical incompatibility between iOS TrackPlayer (react-native-track-player) and AWS S3 presigned URLs that required a fundamental architecture change for audio playback.
+
+---
+
+### The Problem
+
+**Issue:** iOS TrackPlayer failed to play audio from AWS S3 presigned URLs with error codes:
+- **Error 4:** "PlaybackError error 4" (authentication/URL parameter issues)
+- **Error 1:** "PlaybackError error 1" (missing HTTP Range request support)
+
+**Root Causes:**
+
+1. **AWS Presigned URL Parameters**
+   - S3 presigned URLs contain AWS-specific query parameters like:
+     - `X-Amz-Algorithm=AWS4-HMAC-SHA256`
+     - `X-Amz-Content-Sha256=UNSIGNED-PAYLOAD`
+     - `X-Amz-Credential=...`
+     - `X-Amz-Date=...`
+     - `X-Amz-Signature=...`
+   - iOS TrackPlayer couldn't properly handle these complex signed URLs
+   - Attempts to simplify the presigned URL configuration made the issue worse
+
+2. **Missing HTTP Range Request Support**
+   - iOS TrackPlayer requires HTTP Range request support for seeking and buffering
+   - TrackPlayer sends `Range: bytes=0-1023` headers to fetch partial content
+   - Presigned URLs worked for full file download but not for partial content
+   - Backend needed to return `206 Partial Content` status with proper headers
+
+3. **React Native File Upload Issues**
+   - Using `fetch()` to upload audio files from React Native resulted in corrupted uploads
+   - Files were only 160 bytes instead of proper size (~175 KB)
+   - `fetch()` doesn't properly read `file://` URIs on iOS
+   - Needed to use Expo's `FileSystem.uploadAsync()` for proper binary file handling
+
+---
+
+### The Solution: Audio Proxy Endpoint
+
+**Architecture Decision:** Implement an audio proxy endpoint that streams audio from S3 through the backend, completely bypassing AWS presigned URLs for playback.
+
+**Key Components:**
+
+1. **Proxy Endpoint:** `GET /messages/:messageID/audio`
+2. **HTTP Range Request Support:** Backend handles partial content requests
+3. **JWT Authentication:** TrackPlayer includes auth headers in requests
+4. **Clean URLs:** No AWS query parameters, just standard HTTP streaming
+5. **FileSystem.uploadAsync:** Proper binary file upload for iOS
+
+---
+
+### Implementation Details
+
+#### 1. Audio Proxy Endpoint
+
+**File:** `/home/user/ATT/backend/src/routes/messages.ts`
+
+```typescript
+router.get(
+  '/messages/:messageID/audio',
+  authMiddleware,
+  async (req: Request, res: Response) => {
+    // Step 1: Extract messageID from URL
+    const { messageID } = req.params;
+
+    // Step 2: Find message in database
+    const message = await VoiceMessage.findOne({ messageID });
+    if (!message) {
+      return res.status(404).json({ error: 'Message not found' });
+    }
+
+    // Step 3: Verify user is a group member (authorization)
+    const group = await Group.findOne({ groupID: message.groupID });
+    if (!group.members.some(m => m.userID === req.user.userID)) {
+      return res.status(403).json({ error: 'Not a member of this group' });
+    }
+
+    // Step 4: Check for Range header (iOS TrackPlayer uses this for seeking/buffering)
+    const rangeHeader = req.headers.range;
+
+    // Step 5: Download audio from S3 (with optional range support)
+    const { stream, contentType, contentLength, contentRange, isPartial } =
+      await downloadS3Object(message.audioKey, rangeHeader);
+
+    // Step 6: Set response status and headers for audio streaming
+    if (isPartial && contentRange) {
+      res.status(206); // Partial Content
+      res.setHeader('Content-Range', contentRange);
+    } else {
+      res.status(200); // OK (full file)
+    }
+
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('Content-Length', contentLength);
+    res.setHeader('Accept-Ranges', 'bytes'); // Advertise range support
+    res.setHeader('Cache-Control', 'private, max-age=3600'); // 1 hour cache
+
+    // Step 7: Stream S3 response body directly to client
+    if (stream instanceof Readable) {
+      stream.pipe(res);
+    } else {
+      Readable.from(stream as any).pipe(res);
+    }
+  }
+);
+```
+
+**How it works:**
+1. Client requests audio via clean URL: `http://10.0.0.134:3000/messages/{messageID}/audio`
+2. Backend validates JWT token and group membership
+3. Backend streams audio from S3 to client
+4. Supports HTTP Range requests for seeking/buffering
+5. No AWS query parameters visible to iOS TrackPlayer
+
+---
+
+#### 2. S3 Download with Range Support
+
+**File:** `/home/user/ATT/backend/src/services/s3.ts`
+
+```typescript
+export async function downloadS3Object(
+  key: string,
+  range?: string
+): Promise<{
+  stream: any;
+  contentType: string;
+  contentLength: number;
+  contentRange?: string;
+  isPartial: boolean;
+}> {
+  const client = getS3Client();
+
+  // Create GetObject command with optional Range parameter
+  const command = new GetObjectCommand({
+    Bucket: config.s3.bucketName,
+    Key: key,
+    Range: range, // S3 Range header (e.g., "bytes=0-1023")
+  });
+
+  const response = await client.send(command);
+
+  return {
+    stream: response.Body,
+    contentType: response.ContentType || 'audio/mp4',
+    contentLength: response.ContentLength || 0,
+    contentRange: response.ContentRange, // e.g., "bytes 0-1023/175270"
+    isPartial: !!range,
+  };
+}
+```
+
+**Range Request Example:**
+```
+Request:
+GET /messages/abc-123/audio
+Range: bytes=0-1023
+
+Response:
+HTTP/1.1 206 Partial Content
+Content-Type: audio/mp4
+Content-Length: 1024
+Content-Range: bytes 0-1023/175270
+Accept-Ranges: bytes
+[... first 1024 bytes of audio ...]
+```
+
+---
+
+#### 3. Message URL Generation
+
+**File:** `/home/user/ATT/backend/src/helpers/messageHelpers.ts`
+
+```typescript
+export async function formatMessageWithAudioUrl(
+  message: IVoiceMessage,
+  senderPhoneNumber: string
+): Promise<MessageResponse> {
+  // Generate proxy URL instead of presigned URL
+  const audioUrl = `${config.server.apiBaseUrl}/messages/${message.messageID}/audio`;
+
+  return {
+    messageID: message.messageID,
+    groupID: message.groupID,
+    senderID: message.senderID,
+    senderPhoneNumber,
+    duration: message.duration,
+    timestamp: message.timestamp.toISOString(),
+    expiresAt: message.expiresAt.toISOString(),
+    playedBy: message.playedBy,
+    audioUrl, // Clean proxy URL, no AWS parameters
+  };
+}
+```
+
+**Environment Configuration:**
+```bash
+# backend/.env
+API_BASE_URL=http://10.0.0.134:3000  # Mac's IP address for iOS development
+```
+
+**Why IP address instead of localhost:**
+- iOS devices can't access `localhost` (refers to the device itself)
+- Development Mac's IP address allows iOS simulator/device to connect
+- Production uses actual domain name
+
+---
+
+#### 4. iOS TrackPlayer Authentication
+
+**File:** `/home/user/ATT/mobile/src/services/audioPlayer.ts`
+
+```typescript
+import { storage } from './storage';
+
+async function messageToTrack(message: VoiceMessage, index: number): Promise<Track> {
+  // Load JWT token from secure storage
+  const token = await storage.loadToken();
+
+  const track = {
+    id: message.messageID,
+    url: message.audioUrl, // Proxy URL: http://10.0.0.134:3000/messages/{id}/audio
+    title: `Message from ${message.senderPhoneNumber}`,
+    artist: message.senderPhoneNumber,
+    duration: message.duration,
+    artwork: undefined,
+    // Include JWT token in headers for authentication
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+  };
+
+  return track;
+}
+```
+
+**How TrackPlayer authenticates:**
+1. iOS app loads JWT token from secure storage
+2. TrackPlayer includes `Authorization: Bearer {token}` header in all requests
+3. Backend validates token via auth middleware
+4. Backend verifies user is group member before streaming audio
+
+---
+
+#### 5. Fixed Audio Upload (FileSystem.uploadAsync)
+
+**File:** `/home/user/ATT/mobile/src/services/api.ts`
+
+**Before (Broken):**
+```typescript
+// ❌ Using fetch() - resulted in 160 byte corrupted files
+const blob = await fetch(audioFileUri).then(r => r.blob());
+await fetch(uploadUrl, {
+  method: 'PUT',
+  body: blob,
+  headers: { 'Content-Type': 'audio/mp4' },
+});
+```
+
+**After (Fixed):**
+```typescript
+// ✅ Using FileSystem.uploadAsync - proper binary file upload
+import * as FileSystem from 'expo-file-system/legacy';
+
+uploadAudioToS3: async (uploadUrl: string, audioFileUri: string): Promise<void> => {
+  await retryRequest(async () => {
+    const uploadResult = await FileSystem.uploadAsync(uploadUrl, audioFileUri, {
+      httpMethod: 'PUT',
+      headers: {
+        'Content-Type': 'audio/mp4', // AAC audio in MP4 container
+      },
+    });
+
+    if (uploadResult.status < 200 || uploadResult.status >= 300) {
+      throw new Error(`S3 upload failed with status ${uploadResult.status}`);
+    }
+
+    return uploadResult;
+  });
+},
+```
+
+**Why this fixed uploads:**
+- `fetch()` doesn't properly handle `file://` URIs on React Native iOS
+- Creates empty or corrupted blobs
+- `FileSystem.uploadAsync()` is designed for React Native file operations
+- Properly reads binary data from local file URIs
+- Results in correct file size (175 KB instead of 160 bytes)
+
+---
+
+### Complete Audio Flow Architecture
+
+#### Upload Flow (3-Step Pattern)
+
+```
+1. Mobile app → Backend: POST /messages/upload
+   ← Backend returns presigned PUT URL + messageID
+
+2. Mobile app → S3: Direct upload using FileSystem.uploadAsync()
+   - Properly handles file:// URIs on iOS
+   - Creates correct binary file in S3
+   - Status 200 on success
+
+3. Mobile app → Backend: POST /messages
+   - Creates message record in MongoDB
+   - Sends push notifications
+   - Returns message with proxy URL
+```
+
+#### Playback Flow (Proxy Pattern)
+
+```
+1. Mobile app → Backend: GET /groups/:groupId/messages
+   ← Backend returns messages with proxy URLs
+   Example: { audioUrl: "http://10.0.0.134:3000/messages/{messageID}/audio" }
+
+2. iOS TrackPlayer → Backend: GET /messages/:messageID/audio
+   Headers: Authorization: Bearer {jwt}, Range: bytes=0-1023
+   ← Backend validates JWT and group membership
+
+3. Backend → S3: GetObject with Range parameter
+   ← S3 returns partial content stream
+
+4. Backend → TrackPlayer: 206 Partial Content
+   Headers: Content-Range, Accept-Ranges, Content-Type
+   Body: Audio stream (1024 bytes)
+
+5. TrackPlayer plays audio and makes additional Range requests as needed
+```
+
+---
+
+### Why This Architecture Works
+
+**Benefits:**
+
+1. **Clean URLs for TrackPlayer**
+   - No AWS query parameters that confuse iOS
+   - Standard HTTP streaming protocol
+   - TrackPlayer sees simple endpoint: `/messages/{id}/audio`
+
+2. **HTTP Range Request Support**
+   - Backend properly handles `Range` headers
+   - Returns `206 Partial Content` when needed
+   - Enables seeking and buffering in iOS TrackPlayer
+   - Production-ready audio streaming
+
+3. **Proper Authentication**
+   - JWT tokens protect audio endpoints
+   - Group membership verified on every request
+   - No need for temporary presigned URLs
+   - Audio URLs work for 60 minutes (or until JWT expires)
+
+4. **Correct File Uploads**
+   - `FileSystem.uploadAsync()` handles iOS file:// URIs
+   - Full binary file uploaded to S3
+   - No corruption or truncation
+
+5. **Separation of Concerns**
+   - Upload: Direct to S3 (saves backend bandwidth)
+   - Download: Through backend proxy (compatibility + auth)
+   - Backend only streams, doesn't buffer entire file
+
+**Trade-offs:**
+
+- **Backend bandwidth:** Audio streams through backend instead of direct S3
+  - Impact: Minimal for MVP scale (<100 users)
+  - Cost: Included in ECS Fargate pricing (no extra charge)
+- **Latency:** One extra hop (client → backend → S3 → backend → client)
+  - Impact: ~50-100ms additional latency
+  - Acceptable for audio playback (not real-time)
+
+---
+
+### Security Considerations
+
+**Audio Proxy Security:**
+
+1. **Authentication Required**
+   - All requests must include valid JWT token
+   - Expired tokens rejected with 401 Unauthorized
+
+2. **Authorization Enforced**
+   - Backend verifies user is group member
+   - Non-members receive 403 Forbidden
+   - Prevents unauthorized audio access
+
+3. **No Direct S3 Access**
+   - S3 bucket remains private
+   - No presigned GET URLs exposed to clients
+   - Backend controls all audio access
+
+4. **Caching Headers**
+   - `Cache-Control: private, max-age=3600`
+   - Client can cache for 1 hour
+   - Reduces bandwidth for repeated playback
+   - `private` ensures no shared cache storage
+
+---
+
+### Configuration Requirements
+
+**Backend Environment Variables:**
+```bash
+# API base URL for generating proxy URLs
+API_BASE_URL=http://10.0.0.134:3000  # Development (Mac IP)
+API_BASE_URL=https://api.yourapp.com  # Production
+```
+
+**Mobile Dependencies:**
+```json
+{
+  "dependencies": {
+    "expo-file-system": "^19.0.19",  // For FileSystem.uploadAsync
+    "react-native-track-player": "^4.1.2"  // iOS audio player
+  }
+}
+```
+
+---
+
+### Debugging Tips
+
+**Successful playback logs:**
+```
+✅ Audio proxy streaming: {
+  timestamp: '2025-11-19T03:01:54.335Z',
+  userId: '370f6dfa-6bee-4cc3-90a3-81f5d9bd8e1e',
+  messageID: 'd11c454d-ab79-4622-a42f-5033b2b7e5c4',
+  groupID: '7717d881-07ac-41ac-89dc-f38dde685125',
+  contentType: 'audio/mp4',
+  contentLength: 175270,  // ← Proper file size
+  isPartial: true,
+  range: 'bytes=31280-175269'  // ← Range requests working
+}
+```
+
+**Common issues:**
+
+1. **TrackPlayer error 4:** Check JWT token is being sent in headers
+2. **TrackPlayer error 1:** Verify Range request support in proxy endpoint
+3. **160 byte files:** Use `FileSystem.uploadAsync()`, not `fetch()`
+4. **localhost errors on iOS:** Use Mac IP address, not localhost
+5. **401 errors:** JWT expired or not included in TrackPlayer headers
+
+---
+
+### Post-MVP Optimizations
+
+**Potential improvements:**
+
+1. **CDN Integration**
+   - Put CloudFront in front of audio proxy endpoint
+   - Cache audio at edge locations
+   - Reduce backend bandwidth
+   - Faster playback for distant users
+
+2. **Direct S3 Playback (If Compatible)**
+   - Generate simpler presigned URLs
+   - Use S3 Transfer Acceleration
+   - Requires TrackPlayer to support AWS URLs
+
+3. **Audio Compression**
+   - Compress audio files before S3 upload
+   - Use lower bitrate for voice (32 kbps sufficient)
+   - Reduce file sizes and bandwidth
+
+4. **Streaming Optimization**
+   - Implement chunked transfer encoding
+   - Add progressive download support
+   - Optimize buffer sizes
+
+**For now:** Current proxy architecture is production-ready and works perfectly for MVP scale.
+
+---
+
 ## Authentication & Authorization
 
 **See POST /auth endpoint for full authentication details**

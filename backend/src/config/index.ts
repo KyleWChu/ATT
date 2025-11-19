@@ -16,6 +16,7 @@ const EnvSchema = z.object({
   // Server Configuration
   NODE_ENV: z.string().default('development'),
   PORT: z.string().default('3000'),
+  API_BASE_URL: z.string().default('http://localhost:3000'),
 
   // MongoDB Configuration
   MONGODB_URI: z.string().min(1, 'Database connection string is required'),
@@ -75,6 +76,7 @@ function loadConfig() {
       server: {
         nodeEnv: env.NODE_ENV,
         port: parseInt(env.PORT, 10),
+        apiBaseUrl: env.API_BASE_URL,
       },
       mongodb: {
         uri: env.MONGODB_URI,

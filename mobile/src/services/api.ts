@@ -13,6 +13,7 @@
  */
 
 import axios, { AxiosError, AxiosInstance } from 'axios';
+import * as FileSystem from 'expo-file-system/legacy';
 import { config } from '../config/env';
 import { storage } from './storage';
 import type {
@@ -331,17 +332,29 @@ export const messagesApi = {
    * @param duration - Audio duration in seconds
    */
   uploadAudioToS3: async (uploadUrl: string, audioFileUri: string, duration: number): Promise<void> => {
-    // Read audio file as blob/binary
-    const response = await fetch(audioFileUri);
-    const audioBlob = await response.blob();
+    console.log('[API] Uploading audio file to S3:', { audioFileUri });
 
-    // Upload directly to S3 using presigned URL (no JWT needed)
+    // Use FileSystem.uploadAsync for proper binary file upload on React Native
+    // This correctly handles file:// URIs and binary data on iOS
     await retryRequest(async () => {
-      return await axios.put(uploadUrl, audioBlob, {
+      const uploadResult = await FileSystem.uploadAsync(uploadUrl, audioFileUri, {
+        httpMethod: 'PUT',
         headers: {
-          'Content-Type': 'audio/m4a', // or 'audio/mp4' depending on format
+          'Content-Type': 'audio/mp4', // Standard MIME type for .m4a files (AAC in MP4 container)
         },
       });
+
+      console.log('[API] S3 upload complete:', {
+        status: uploadResult.status,
+        bodyLength: uploadResult.body?.length || 0,
+      });
+
+      // Check if upload was successful (2xx status code)
+      if (uploadResult.status < 200 || uploadResult.status >= 300) {
+        throw new Error(`S3 upload failed with status ${uploadResult.status}`);
+      }
+
+      return uploadResult;
     });
   },
 
