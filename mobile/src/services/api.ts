@@ -13,7 +13,7 @@
  */
 
 import axios, { AxiosError, AxiosInstance } from 'axios';
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 import { config } from '../config/env';
 import { storage } from './storage';
 import type {
