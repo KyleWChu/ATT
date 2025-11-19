@@ -65,6 +65,8 @@ export function initializeS3Client(): void {
       // Disable all checksum features
       requestChecksumCalculation: 'WHEN_REQUIRED',
       responseChecksumValidation: 'WHEN_REQUIRED',
+      // Force virtual-hosted-style URLs
+      forcePathStyle: false,
     });
 
     console.log('✅ AWS S3 client initialized successfully');
@@ -202,9 +204,14 @@ export async function generatePresignedGetUrl(key: string): Promise<string> {
     });
 
     // Generate presigned URL with 60-minute expiration
-    // Simplified configuration for maximum iOS compatibility
+    // Use unhoistableHeaders to keep AWS params out of the signature
+    // This prevents iOS from needing to send these headers
     const presignedUrl = await getSignedUrl(client, command, {
       expiresIn: S3_PRESIGNED_GET_EXPIRY_SECONDS,
+      // Explicitly set which headers to sign (minimal set)
+      signableHeaders: new Set(['host']),
+      // Move AWS-specific headers out of signature requirements
+      unhoistableHeaders: new Set(['x-amz-checksum-mode', 'x-id']),
     });
 
     return presignedUrl;
