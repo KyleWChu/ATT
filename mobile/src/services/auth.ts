@@ -16,6 +16,8 @@
 import auth, { FirebaseAuthTypes } from '@react-native-firebase/auth';
 import { api } from './api';
 import { AuthResponse } from '../types/api';
+import { isE2EMode } from '../config/e2eConfig';
+import { mockFirebaseAuth } from './mocks/mockFirebaseAuth';
 
 // ═════════════════════════════════════════════════════════════════════════════
 // TYPE DEFINITIONS
@@ -60,6 +62,14 @@ export const authService = {
     phoneNumber: string
   ): Promise<FirebaseAuthTypes.ConfirmationResult> => {
     try {
+      // ─────────────────────────────────────────────────────────────────────────
+      // E2E TEST MODE: Use mock Firebase to prevent test data
+      // ─────────────────────────────────────────────────────────────────────────
+      if (isE2EMode) {
+        console.log('[Auth][E2E] Using mock Firebase auth');
+        return mockFirebaseAuth.sendVerificationCode(phoneNumber) as any;
+      }
+
       // Validate phone number format (basic E.164 check)
       if (!phoneNumber.startsWith('+')) {
         throw {
@@ -191,6 +201,13 @@ export const authService = {
    */
   signOut: async (): Promise<void> => {
     try {
+      // E2E mode: Use mock sign out
+      if (isE2EMode) {
+        await mockFirebaseAuth.signOut();
+        console.log('[Auth][E2E] Mock Firebase sign out successful');
+        return;
+      }
+
       await auth().signOut();
       console.log('[Auth] Firebase sign out successful');
     } catch (error) {
@@ -204,6 +221,11 @@ export const authService = {
    * @returns Firebase user or null
    */
   getCurrentUser: (): FirebaseAuthTypes.User | null => {
+    // E2E mode: Return mock user
+    if (isE2EMode) {
+      return mockFirebaseAuth.getCurrentUser() as any;
+    }
+
     return auth().currentUser;
   },
 };
