@@ -370,7 +370,6 @@ const styles = StyleSheet.create({
     marginBottom: 4,
     fontSize: 20,
     letterSpacing: 4,
-    textAlign: 'center',
   },
   infoText: {
     fontSize: 14,
