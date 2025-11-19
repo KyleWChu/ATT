@@ -30,14 +30,14 @@ console.log('  2. Valid JWT token');
 console.log('  3. Existing group with user as member\n');
 
 /**
- * Test Configuration - EDIT THESE VALUES
+ * Test Configuration - EDIT THESE VALUES OR PASS AS ENV VARS
  */
 const TEST_CONFIG = {
   // Get a JWT token by logging in via the app or using /auth/verify-phone endpoint
-  JWT_TOKEN: 'YOUR_JWT_TOKEN_HERE',
+  JWT_TOKEN: process.env.JWT_TOKEN || 'YOUR_JWT_TOKEN_HERE',
 
   // Get a groupID from an existing group (use GET /groups endpoint)
-  GROUP_ID: 'YOUR_GROUP_ID_HERE',
+  GROUP_ID: process.env.GROUP_ID || 'YOUR_GROUP_ID_HERE',
 };
 
 /**
