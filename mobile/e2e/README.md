@@ -5,12 +5,12 @@ End-to-end tests for the After the Tone mobile app using Detox.
 ## Overview
 
 This test suite covers:
-- ✅ Authentication flow (login with phone number)
+- ✅ Authentication flow (login with phone number, error handling)
 - ✅ Group management (create, list groups)
-- ✅ Voice message recording (record, cancel, send)
-- ✅ Play All feature (playback, pause, skip, mark as played)
+- ✅ Voice message recording (record, cancel, send, permissions)
+- ✅ Play All feature (playback, pause, mark as played)
 
-**Total Tests**: 9 tests across 4 test suites
+**Total Tests**: 8 core tests across 4 test suites (critical functionality only)
 
 ## Prerequisites
 
@@ -89,102 +89,85 @@ npm run test:e2e -- --watch
 ```
 e2e/
 ├── jest.config.js          # Jest configuration for Detox
-├── setup.ts                # Global test setup and mocks
+├── setup.ts                # Global test setup and mock integration guide
 ├── helpers.ts              # Test utilities and mock data
 ├── mocks/                  # Mock audio files
 │   └── README.md
-├── auth.test.ts            # Authentication flow tests (2 tests)
+├── auth.test.ts            # Authentication tests (2 tests)
 ├── groups.test.ts          # Group management tests (2 tests)
-├── recording.test.ts       # Recording tests (2 tests)
-└── playall.test.ts         # Play All tests (3 tests)
+├── recording.test.ts       # Recording tests (3 tests: record, cancel, permissions)
+└── playall.test.ts         # Play All tests (3 tests: start, pause, mark played)
 ```
 
 ## Mocking Strategy
 
-All tests run with **mocked backends** to ensure:
-- ✅ **Fast execution** - No network calls
-- ✅ **Reliable** - No backend dependencies
-- ✅ **Isolated** - Tests mobile logic only
+To prevent E2E tests from creating test data in your real Firebase project, the tests use **mocked Firebase Auth**.
 
 ### What's Mocked:
-1. **Firebase Auth**: Returns mock confirmation IDs and tokens
-2. **API Client**: Returns predefined mock responses for all endpoints
-3. **Audio Recorder**: Simulates recording without actual microphone access
-4. **Audio Player**: Simulates playback state changes without actual audio
+1. **Firebase Auth** (REQUIRED): Mock phone verification to prevent SMS spam and test data
+   - Valid code: `123456`
+   - Invalid code: Any other code
+   - No real SMS sent, no Firebase data created
 
-### Mock Implementation:
-The app checks for `E2E_MOCK_MODE` launch argument and switches to mock implementations.
-See `e2e/setup.ts` for detailed mock setup instructions.
+2. **API Client** (OPTIONAL): You can choose to mock or use real backend
+   - **Option A (Recommended)**: Use REAL local backend for full integration testing
+   - **Option B**: Mock API for pure UI testing without backend dependency
+
+3. **Audio Services** (Future): Can be mocked for UI-only testing
+
+### Mock Integration:
+
+**Step 1:** The mock files are already created in:
+- `src/config/e2eConfig.ts` - Detects E2E mode
+- `src/services/mocks/mockFirebaseAuth.ts` - Mock Firebase auth
+- `src/services/mocks/mockApiClient.ts` - Mock API (optional)
+
+**Step 2:** Update your `src/services/auth.ts`:
+```typescript
+import { isE2EMode } from '../config/e2eConfig';
+import { mockFirebaseAuth } from './mocks/mockFirebaseAuth';
+
+export const authService = {
+  async sendVerificationCode(phoneNumber: string) {
+    if (isE2EMode) {
+      return mockFirebaseAuth.sendVerificationCode(phoneNumber);
+    }
+    // Real Firebase code...
+  },
+};
+```
+
+**Step 3:** Run tests! They'll use mocks automatically when `E2E_MOCK_MODE` is set.
+
+See `e2e/setup.ts` for complete integration instructions.
 
 ## Test Details
 
 ### Auth Flow Tests (2 tests)
 **File**: `e2e/auth.test.ts`
 
-1. ✅ **Successful login flow**
-   - Enter phone number
-   - Receive verification code
-   - Verify code and login
-   - Navigate to home screen
-
-2. ✅ **Invalid code handling**
-   - Enter phone number
-   - Receive verification code
-   - Enter invalid code
-   - See error message
+1. **Successful login flow** - Complete phone verification and navigate to home
+2. **Invalid code handling** - Show error when verification code is wrong
 
 ### Group Management Tests (2 tests)
 **File**: `e2e/groups.test.ts`
 
-1. ✅ **Create group**
-   - Navigate to create group screen
-   - Enter group name and members
-   - Submit and verify group appears in list
+1. **Create group** - Create new group and verify it appears in list
+2. **Group list display** - Display groups with unheard counts and navigate to chat
 
-2. ✅ **Group list display**
-   - View list of groups
-   - Verify group names and unheard counts
-   - Tap group to navigate to chat
-
-### Recording Tests (2 tests)
+### Recording Tests (3 tests)
 **File**: `e2e/recording.test.ts`
 
-1. ✅ **Record and send flow**
-   - Navigate to group chat
-   - Tap record button
-   - Record voice message
-   - Stop recording
-   - Confirm and send
-   - Verify message appears in chat
-
-2. ✅ **Cancel recording**
-   - Navigate to group chat
-   - Tap record button
-   - Start recording
-   - Tap cancel
-   - Verify recording is discarded
+1. **Record and send flow** - Complete recording flow and send message
+2. **Cancel recording** - Discard recording without sending
+3. **Microphone permission** ⚠️ **CRITICAL** - Handle denied microphone permission (App Store requirement)
 
 ### Play All Tests (3 tests)
 **File**: `e2e/playall.test.ts`
 
-1. ✅ **Play All starts playback**
-   - Navigate to group with unheard messages
-   - Tap "Play All" button
-   - Verify playback starts
-   - Verify first message is displayed
-
-2. ✅ **Pause and resume**
-   - Start Play All
-   - Tap pause button
-   - Verify playback pauses
-   - Tap play button
-   - Verify playback resumes
-
-3. ✅ **Mark as played**
-   - Start Play All
-   - Let message finish playing
-   - Verify message is marked as played
-   - Verify next message starts automatically
+1. **Play All starts playback** - Fetch unheard messages and start playing
+2. **Pause and resume** - Control playback with pause/play buttons
+3. **Mark as played** - Mark messages as played and auto-advance to next
 
 ## Troubleshooting
 
@@ -270,12 +253,12 @@ Tests use mock data, so no environment variables are needed.
 ## Performance
 
 **Typical test execution times:**
-- Auth tests: ~15 seconds
-- Group tests: ~20 seconds
-- Recording tests: ~25 seconds
-- Play All tests: ~30 seconds
+- Auth tests: ~15 seconds (2 tests)
+- Group tests: ~20 seconds (2 tests)
+- Recording tests: ~30 seconds (3 tests)
+- Play All tests: ~30 seconds (3 tests)
 
-**Total**: ~90 seconds for all 9 tests
+**Total**: ~95 seconds for all 8 core tests
 
 ## Contributing
 

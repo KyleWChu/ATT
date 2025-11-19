@@ -1,13 +1,12 @@
 /**
- * E2E Test Setup and Global Mocks
+ * E2E Test Setup and Global Configuration
  *
  * Task #57: Setup Detox testing framework
  *
- * This file sets up global mocks for:
- * - Firebase Authentication
- * - API Client
- * - Audio Services
- * - Storage Services
+ * This file configures the Detox test environment with:
+ * - Launch arguments for mock detection
+ * - Global test lifecycle hooks
+ * - Permission grants for microphone and notifications
  */
 
 import { device } from 'detox';
@@ -29,7 +28,7 @@ beforeAll(async () => {
     newInstance: true,
     launchArgs: {
       detoxPrintBusyIdleResources: 'YES',
-      // Enable mock mode for testing
+      // Enable mock mode for testing (prevents hitting real Firebase)
       E2E_MOCK_MODE: 'true',
     },
   });
@@ -39,7 +38,7 @@ beforeAll(async () => {
  * Runs before each test
  */
 beforeEach(async () => {
-  // Reload app to clean state
+  // Reload app to clean state between tests
   await device.reloadReactNative();
 });
 
@@ -47,7 +46,7 @@ beforeEach(async () => {
  * Runs after each test
  */
 afterEach(async () => {
-  // Take screenshot on failure (optional)
+  // Take screenshot on failure (optional, requires artifact configuration)
   // if (test.failed) {
   //   await device.takeScreenshot(test.title);
   // }
@@ -57,40 +56,65 @@ afterEach(async () => {
  * Runs after all tests
  */
 afterAll(async () => {
-  // Clean up
+  // Clean up resources
 });
 
 // ═════════════════════════════════════════════════════════════════════════════
-// MOCK CONFIGURATION
+// MOCK INTEGRATION GUIDE
 // ═════════════════════════════════════════════════════════════════════════════
 
 /**
- * Instructions for setting up mocks in the React Native app:
+ * HOW TO INTEGRATE MOCKS INTO YOUR APP
  *
- * 1. Create src/config/testConfig.ts:
- *    - Export isE2ETestMode flag
- *    - Check for E2E_MOCK_MODE launch arg
+ * The E2E tests pass E2E_MOCK_MODE='true' as a launch argument.
+ * Your app services should check this flag and return mock data
+ * instead of hitting real Firebase or creating test data.
  *
- * 2. Update src/services/auth.ts:
- *    - When in test mode, return mock Firebase responses
- *    - Mock sendVerificationCode() to return confirmation
- *    - Mock verifyCode() to check for '123456' valid code
+ * STEP 1: Import the config in your services
+ * ────────────────────────────────────────────
+ * Import { isE2EMode } from '../config/e2eConfig' in your auth and API services
  *
- * 3. Update src/services/api.ts:
- *    - When in test mode, return mock API responses
- *    - Use mockApiResponses from helpers.ts
+ * STEP 2: Update src/services/auth.ts (Firebase Auth)
+ * ────────────────────────────────────────────────────
+ * ```typescript
+ * import { isE2EMode } from '../config/e2eConfig';
+ * import { mockFirebaseAuth } from './mocks/mockFirebaseAuth';
+ * import auth from '@react-native-firebase/auth';
  *
- * 4. Update src/services/audioRecorder.ts:
- *    - When in test mode, skip actual recording
- *    - Return mock audio file path
+ * export const authService = {
+ *   async sendVerificationCode(phoneNumber: string) {
+ *     if (isE2EMode) {
+ *       return mockFirebaseAuth.sendVerificationCode(phoneNumber);
+ *     }
+ *     // Real Firebase implementation
+ *     return auth().signInWithPhoneNumber(phoneNumber);
+ *   },
  *
- * 5. Update src/services/audioPlayer.ts:
- *    - When in test mode, simulate playback
- *    - Emit state changes without actual audio
+ *   async verifyCode(confirmation: any, code: string) {
+ *     if (isE2EMode) {
+ *       return confirmation.confirm(code); // Uses mock
+ *     }
+ *     // Real verification
+ *     return confirmation.confirm(code);
+ *   }
+ * };
+ * ```
  *
- * This approach allows the same app binary to work in both
- * production and test modes, controlled by launch arguments.
+ * STEP 3: Update src/services/api.ts (API Client) - OPTIONAL
+ * ───────────────────────────────────────────────────────────
+ * For E2E tests, you can either:
+ * A) Use REAL backend (recommended) - tests full integration
+ * B) Use mocks (faster, no backend needed)
+ *
+ * Option A (Recommended): Just set API_BASE_URL to localhost:3000
+ * Option B (Mocked): Import and use mockApiClient when isE2EMode is true
+ *
+ * STEP 4: Done!
+ * ─────────────
+ * The tests will now use mocks for Firebase and optionally for API.
+ * This prevents test data pollution in your real Firebase project.
+ *
+ * VALID CODES FOR TESTING:
+ * - '123456' = Valid code (will succeed)
+ * - Any other code = Invalid (will show error)
  */
-
-// Export test mode check for app to use
-export const TEST_MODE_ENABLED = true;

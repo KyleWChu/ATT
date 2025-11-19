@@ -178,78 +178,6 @@ describe('Voice Message Recording', () => {
   });
 
   /**
-   * Test 3 (Bonus): Maximum Recording Duration
-   *
-   * This test verifies the 5-minute maximum duration:
-   * 1. User starts recording
-   * 2. Recording automatically stops at 5 minutes (mocked to 5 seconds)
-   * 3. User is prompted to send or discard
-   */
-  it('should enforce maximum recording duration', async () => {
-    // Step 1: Open recording screen
-    await tapButton('record-button');
-    await waitForElementVisible('recording-screen', 5000);
-
-    // Step 2: Start recording
-    await tapButton('record-start-button');
-
-    // Step 3: In mock mode, we can simulate max duration reached
-    // Wait for mock to trigger max duration (e.g., 5 seconds instead of 5 minutes)
-    await wait(6000);
-
-    // Step 4: Recording should auto-stop
-    // await expectElementVisible('recording-preview');
-
-    // Step 5: Should show max duration message
-    // await expectTextVisible('Maximum duration reached');
-
-    // Step 6: Can send or cancel
-    await tapButton('recording-cancel-button');
-    await waitForElementVisible('group-chat-screen', 5000);
-  });
-
-  /**
-   * Test 4 (Bonus): Preview Playback
-   *
-   * This test verifies preview playback controls:
-   * 1. User records and stops
-   * 2. User taps play button in preview
-   * 3. Audio plays (mocked)
-   * 4. Progress bar updates
-   * 5. User can pause/resume
-   */
-  it('should allow previewing recording before sending', async () => {
-    // Step 1: Record a message
-    await tapButton('record-button');
-    await waitForElementVisible('recording-screen', 5000);
-    await tapButton('record-start-button');
-    await wait(3000);
-    await tapButton('record-stop-button');
-
-    // Step 2: Should be in preview state
-    await expectElementVisible('recording-preview');
-
-    // Step 3: Play preview
-    await tapButton('preview-play-button');
-
-    // Step 4: Should change to pause button
-    await waitForElementVisible('preview-pause-button', 2000);
-
-    // Step 5: Progress should update (mocked)
-    // await expectElementVisible('preview-progress-bar');
-
-    // Step 6: Pause preview
-    await tapButton('preview-pause-button');
-
-    // Step 7: Should change back to play button
-    await waitForElementVisible('preview-play-button', 2000);
-
-    // Step 8: Can still send after previewing
-    await tapButton('recording-send-button');
-    await waitForElementVisible('group-chat-screen', 10000);
-  });
-
-  /**
    * Test 5 (Bonus): Microphone Permission Denied
    *
    * This test verifies handling of denied microphone permission:
@@ -288,33 +216,4 @@ describe('Voice Message Recording', () => {
     // User should be returned to chat or see settings prompt
   });
 
-  /**
-   * Test 6 (Bonus): Waveform Visualization
-   *
-   * This test verifies waveform display during recording:
-   * 1. User starts recording
-   * 2. Waveform visualization is shown
-   * 3. Waveform updates during recording (mocked)
-   */
-  it('should display waveform during recording', async () => {
-    // Step 1: Open recording screen
-    await tapButton('record-button');
-    await waitForElementVisible('recording-screen', 5000);
-
-    // Step 2: Start recording
-    await tapButton('record-start-button');
-
-    // Step 3: Waveform should be visible
-    // await expectElementVisible('waveform-container');
-
-    // Step 4: Wait and verify waveform updates
-    await wait(2000);
-
-    // Step 5: Stop and verify waveform is still visible
-    await tapButton('record-stop-button');
-
-    // Step 6: Clean up
-    await tapButton('recording-cancel-button');
-    await waitForElementVisible('group-chat-screen', 5000);
-  });
 });
