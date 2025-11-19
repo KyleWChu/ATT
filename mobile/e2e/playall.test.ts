@@ -30,26 +30,8 @@ import {
 } from './helpers';
 
 describe('Play All Feature', () => {
-  beforeAll(async () => {
-    await device.launchApp({
-      permissions: {
-        microphone: 'YES',
-        notifications: 'YES',
-      },
-      newInstance: true,
-      launchArgs: {
-        detoxPrintBusyIdleResources: 'YES',
-        E2E_MOCK_MODE: 'true',
-        // Mock should return 3 unheard messages
-        E2E_MOCK_UNHEARD_COUNT: '3',
-      },
-    });
-  });
-
   beforeEach(async () => {
-    await device.reloadReactNative();
-
-    // Login and navigate to a group chat before each test
+    // Login and navigate to a group chat before each test (app is already launched by global setup)
     await loginUser();
     await waitForElementVisible('group-list-screen', 10000);
 

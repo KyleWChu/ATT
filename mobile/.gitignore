@@ -37,6 +37,9 @@ yarn-error.*
 # typescript
 *.tsbuildinfo
 
+# E2E test artifacts
+/artifacts/
+
 # NOTE: We're tracking /ios and /android folders to preserve native modifications
 # Specific native build artifacts are gitignored below
 

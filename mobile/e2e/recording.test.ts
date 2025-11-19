@@ -29,24 +29,8 @@ import {
 } from './helpers';
 
 describe('Voice Message Recording', () => {
-  beforeAll(async () => {
-    await device.launchApp({
-      permissions: {
-        microphone: 'YES',
-        notifications: 'YES',
-      },
-      newInstance: true,
-      launchArgs: {
-        detoxPrintBusyIdleResources: 'YES',
-        E2E_MOCK_MODE: 'true',
-      },
-    });
-  });
-
   beforeEach(async () => {
-    await device.reloadReactNative();
-
-    // Login and navigate to a group chat before each test
+    // Login and navigate to a group chat before each test (app is already launched by global setup)
     await loginUser();
     await waitForElementVisible('group-list-screen', 10000);
 

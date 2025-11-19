@@ -26,24 +26,6 @@ import {
 } from './helpers';
 
 describe('Authentication Flow', () => {
-  beforeAll(async () => {
-    await device.launchApp({
-      permissions: {
-        microphone: 'YES',
-        notifications: 'YES',
-      },
-      newInstance: true,
-      launchArgs: {
-        detoxPrintBusyIdleResources: 'YES',
-        E2E_MOCK_MODE: 'true',
-      },
-    });
-  });
-
-  beforeEach(async () => {
-    await device.reloadReactNative();
-  });
-
   /**
    * Test 1: Successful Login Flow
    *

@@ -26,24 +26,8 @@ import {
 } from './helpers';
 
 describe('Group Management', () => {
-  beforeAll(async () => {
-    await device.launchApp({
-      permissions: {
-        microphone: 'YES',
-        notifications: 'YES',
-      },
-      newInstance: true,
-      launchArgs: {
-        detoxPrintBusyIdleResources: 'YES',
-        E2E_MOCK_MODE: 'true',
-      },
-    });
-  });
-
   beforeEach(async () => {
-    await device.reloadReactNative();
-
-    // Login before each test
+    // Login before each test (app is already launched by global setup)
     await loginUser();
   });
 
