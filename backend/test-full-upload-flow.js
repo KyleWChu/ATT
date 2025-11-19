@@ -179,6 +179,9 @@ async function step3_createMessage(jwtToken, groupId, messageId, duration) {
  */
 async function step4_verifyDownload(audioUrl) {
   console.log('\n═══ STEP 4: Verify Download with Presigned GET URL ═══');
+  console.log('Downloading from S3:');
+  console.log(`  URL: ${audioUrl.substring(0, 100)}...`);
+  console.log(`  Host: ${new URL(audioUrl).hostname}`);
 
   try {
     const response = await axios.get(audioUrl, {
