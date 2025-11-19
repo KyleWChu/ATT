@@ -584,19 +584,21 @@ This breakdown organizes ~60-70 hours of work into 7 phases. Tasks are sized at 
 
 ### Infrastructure - ~3 hours
 
-- [ ] **#68: Setup VPC and networking** (1 hour)
+**⚠️ DEFERRED: Tasks #68-70 deferred until production deployment is needed. Rationale: Still building MVP locally with no users yet. Deploying now would incur unnecessary costs (~$50/month for ALB + NAT + ECS) and add complexity without value. Will revisit when ready for beta testers or real users.**
+
+- [ ] **#68: Setup VPC and networking** (1 hour) - **DEFERRED**
   - Dependencies: None
   - Blocks: ECS service
   - Steps: Create VPC with public subnets, configure security groups (allow 3000 from ALB, allow 443 from internet)
   - Deliverable: Network infrastructure
 
-- [ ] **#69: Create Application Load Balancer** (1 hour)
+- [ ] **#69: Create Application Load Balancer** (1 hour) - **DEFERRED**
   - Dependencies: VPC
   - Blocks: HTTPS access
   - Steps: Create ALB, configure target group (health check /health), request ACM certificate, configure HTTPS listener
   - Deliverable: ALB with SSL
 
-- [ ] **#70: Deploy ECS service** (1 hour)
+- [ ] **#70: Deploy ECS service** (1 hour) - **DEFERRED**
   - Dependencies: Task definition, ALB, VPC
   - Blocks: Backend access
   - Steps: Create Fargate service (1 task), attach to ALB, verify health checks pass

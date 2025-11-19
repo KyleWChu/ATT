@@ -532,6 +532,7 @@ If timeline needs compression:
 ---
 
 **Last Updated:** 2025-11-19
-**Status:** Phase 8 in progress - Docker & AWS Setup (Tasks #64, #65, #66, #67 ✅)
-**Next:** Task #68 - Setup VPC and networking, Task #69 - Create Application Load Balancer, Task #70 - Deploy ECS service
+**Status:** Phase 8 partially complete - Docker & AWS Setup (Tasks #64, #65, #66, #67 ✅)
+**Deferred:** Tasks #68-70 (VPC, ALB, ECS deployment) - no users yet, focus on MVP features instead
+**Next:** TBD - awaiting direction on next MVP feature priority
 
