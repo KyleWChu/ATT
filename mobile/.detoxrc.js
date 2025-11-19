@@ -50,4 +50,18 @@ module.exports = {
       app: 'ios.release',
     },
   },
+  artifacts: {
+    rootDir: './artifacts',
+    plugins: {
+      screenshot: {
+        enabled: true,
+        shouldTakeAutomaticSnapshots: true,
+        keepOnlyFailedTestsArtifacts: true,
+      },
+      uiHierarchy: {
+        enabled: true,
+        keepOnlyFailedTestsArtifacts: true,
+      },
+    },
+  },
 };
