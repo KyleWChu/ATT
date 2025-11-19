@@ -1193,8 +1193,14 @@ router.get(
         return;
       }
 
-      // Step 6: Download audio from S3
-      const { stream, contentType, contentLength } = await downloadS3Object(message.audioKey);
+      // Step 6: Check for Range header (iOS TrackPlayer uses this for seeking/buffering)
+      const rangeHeader = req.headers.range;
+
+      // Step 7: Download audio from S3 (with optional range support)
+      const { stream, contentType, contentLength, contentRange, isPartial } = await downloadS3Object(
+        message.audioKey,
+        rangeHeader
+      );
 
       console.log('✅ Audio proxy streaming:', {
         timestamp: new Date().toISOString(),
@@ -1203,9 +1209,18 @@ router.get(
         groupID: message.groupID,
         contentType,
         contentLength,
+        isPartial,
+        range: rangeHeader || 'full',
       });
 
-      // Step 7: Set response headers for audio streaming
+      // Step 8: Set response status and headers for audio streaming
+      if (isPartial && contentRange) {
+        res.status(206); // Partial Content
+        res.setHeader('Content-Range', contentRange);
+      } else {
+        res.status(200); // OK (full file)
+      }
+
       res.setHeader('Content-Type', contentType);
       res.setHeader('Content-Length', contentLength);
       res.setHeader('Accept-Ranges', 'bytes');

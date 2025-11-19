@@ -269,29 +269,44 @@ export async function verifyS3ObjectExists(key: string): Promise<boolean> {
  *
  * Downloads an audio file from S3 and returns it as a readable stream.
  * This is used by the audio proxy endpoint to stream audio to clients.
+ * Supports HTTP Range requests for seeking and buffering.
  *
  * @param key - The S3 key of the file to download
+ * @param range - Optional HTTP Range header value (e.g., "bytes=0-1023")
  * @returns Promise resolving to an object with the stream and metadata
  * @throws {Error} If download fails or object doesn't exist
  *
  * @example
  * ```typescript
+ * // Full file download
  * const { stream, contentType, contentLength } = await downloadS3Object(audioKey);
- * stream.pipe(res); // Stream to HTTP response
+ * stream.pipe(res);
+ *
+ * // Range request (partial content)
+ * const { stream, contentType, contentLength, contentRange } = await downloadS3Object(audioKey, 'bytes=0-1023');
+ * res.status(206); // Partial Content
+ * res.setHeader('Content-Range', contentRange);
+ * stream.pipe(res);
  * ```
  */
-export async function downloadS3Object(key: string): Promise<{
+export async function downloadS3Object(
+  key: string,
+  range?: string
+): Promise<{
   stream: any;
   contentType: string;
   contentLength: number;
+  contentRange?: string;
+  isPartial: boolean;
 }> {
   try {
     const client = getS3Client();
 
-    // Create GetObject command
+    // Create GetObject command with optional Range parameter
     const command = new GetObjectCommand({
       Bucket: config.s3.bucketName,
       Key: key,
+      Range: range, // S3 Range header (e.g., "bytes=0-1023")
     });
 
     // Execute the command
@@ -301,6 +316,8 @@ export async function downloadS3Object(key: string): Promise<{
     const stream = response.Body;
     const contentType = response.ContentType || 'audio/mp4';
     const contentLength = response.ContentLength || 0;
+    const contentRange = response.ContentRange; // e.g., "bytes 0-1023/175270"
+    const isPartial = !!range;
 
     if (!stream) {
       throw new Error('No stream returned from S3');
@@ -310,6 +327,8 @@ export async function downloadS3Object(key: string): Promise<{
       stream,
       contentType,
       contentLength,
+      contentRange,
+      isPartial,
     };
   } catch (error: any) {
     // Check if error is NoSuchKey (object doesn't exist)
