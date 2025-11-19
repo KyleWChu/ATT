@@ -1,6 +1,6 @@
 import { IVoiceMessage } from '../models/VoiceMessage';
 import { User } from '../models/User';
-import { generatePresignedGetUrl } from '../services/s3';
+import { config } from '../config';
 
 /**
  * Message Response Interface
@@ -42,28 +42,14 @@ export async function formatMessageWithAudioUrl(
   message: IVoiceMessage,
   senderPhoneNumber: string
 ): Promise<MessageResponse> {
-  // Generate presigned GET URL for audio playback
-  const audioUrl = await generatePresignedGetUrl(message.audioKey);
+  // Generate proxy URL for audio playback (bypasses AWS presigned URL issues)
+  const audioUrl = `${config.server.apiBaseUrl}/messages/${message.messageID}/audio`;
 
-  // DEBUG: Log presigned URL details
-  try {
-    const url = new URL(audioUrl);
-    console.log('🔍 Generated presigned URL for message:', {
-      messageID: message.messageID,
-      audioKey: message.audioKey,
-      urlLength: audioUrl.length,
-      protocol: url.protocol,
-      hostname: url.hostname,
-      pathname: url.pathname,
-      queryParams: Array.from(url.searchParams.entries()).map(([key, value]) => ({
-        key,
-        value: value.substring(0, 50) + (value.length > 50 ? '...' : '')
-      })),
-      fullUrl: audioUrl.substring(0, 200) + '...'
-    });
-  } catch (err) {
-    console.error('Failed to parse presigned URL:', err);
-  }
+  console.log('🔍 Generated proxy URL for message:', {
+    messageID: message.messageID,
+    audioKey: message.audioKey,
+    audioUrl,
+  });
 
   return {
     messageID: message.messageID,

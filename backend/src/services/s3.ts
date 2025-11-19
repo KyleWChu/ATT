@@ -265,6 +265,64 @@ export async function verifyS3ObjectExists(key: string): Promise<boolean> {
 }
 
 /**
+ * Download S3 Object as Stream
+ *
+ * Downloads an audio file from S3 and returns it as a readable stream.
+ * This is used by the audio proxy endpoint to stream audio to clients.
+ *
+ * @param key - The S3 key of the file to download
+ * @returns Promise resolving to an object with the stream and metadata
+ * @throws {Error} If download fails or object doesn't exist
+ *
+ * @example
+ * ```typescript
+ * const { stream, contentType, contentLength } = await downloadS3Object(audioKey);
+ * stream.pipe(res); // Stream to HTTP response
+ * ```
+ */
+export async function downloadS3Object(key: string): Promise<{
+  stream: any;
+  contentType: string;
+  contentLength: number;
+}> {
+  try {
+    const client = getS3Client();
+
+    // Create GetObject command
+    const command = new GetObjectCommand({
+      Bucket: config.s3.bucketName,
+      Key: key,
+    });
+
+    // Execute the command
+    const response = await client.send(command);
+
+    // Extract stream and metadata
+    const stream = response.Body;
+    const contentType = response.ContentType || 'audio/mp4';
+    const contentLength = response.ContentLength || 0;
+
+    if (!stream) {
+      throw new Error('No stream returned from S3');
+    }
+
+    return {
+      stream,
+      contentType,
+      contentLength,
+    };
+  } catch (error: any) {
+    // Check if error is NoSuchKey (object doesn't exist)
+    if (error.name === 'NoSuchKey' || error.$metadata?.httpStatusCode === 404) {
+      throw new Error('Audio file not found in S3');
+    }
+
+    console.error('❌ Failed to download S3 object:', error);
+    throw new Error('Failed to download audio file');
+  }
+}
+
+/**
  * Extract S3 Key from URL (Helper for future use)
  *
  * Extracts the S3 key from a full S3 URL or presigned URL.
