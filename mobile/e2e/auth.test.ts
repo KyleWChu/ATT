@@ -15,6 +15,7 @@
 
 import { device, element, by, expect as detoxExpect, waitFor } from 'detox';
 import {
+  waitForAppReady,
   waitForElementVisible,
   typeIntoInput,
   tapButton,
@@ -54,6 +55,9 @@ describe('Authentication Flow', () => {
    * 5. User is navigated to home screen
    */
   it('should complete successful login flow', async () => {
+    // Step 0: Wait for app initialization to complete
+    await waitForAppReady();
+
     // Step 1: Verify we start on login screen
     await waitForElementVisible('login-screen', 10000);
 
@@ -100,6 +104,9 @@ describe('Authentication Flow', () => {
    * 5. User can retry with valid code
    */
   it('should handle invalid verification code', async () => {
+    // Step 0: Wait for app initialization to complete
+    await waitForAppReady();
+
     // Step 1: Verify we start on login screen
     await waitForElementVisible('login-screen', 10000);
 

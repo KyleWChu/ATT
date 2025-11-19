@@ -209,12 +209,29 @@ export async function scrollToElement(
 }
 
 /**
+ * Wait for app initialization to complete
+ * The app shows "Setting up After the Tone..." while initializing
+ */
+export async function waitForAppReady(timeout: number = 30000): Promise<void> {
+  // Wait for loading screen to disappear
+  await waitFor(element(by.text('Setting up After the Tone...')))
+    .not.toBeVisible()
+    .withTimeout(timeout);
+
+  // Small delay to ensure navigation has settled
+  await new Promise(resolve => setTimeout(resolve, 500));
+}
+
+/**
  * Login helper - completes full auth flow
  */
 export async function loginUser(
   phoneNumber: string = mockUser.phoneNumber,
   code: string = mockFirebaseAuth.validCode
 ): Promise<void> {
+  // Wait for app to finish initializing
+  await waitForAppReady();
+
   // Wait for login screen
   await waitForElementVisible('login-screen');
 
