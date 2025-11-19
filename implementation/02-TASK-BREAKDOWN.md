@@ -557,26 +557,26 @@ This breakdown organizes ~60-70 hours of work into 7 phases. Tasks are sized at 
 
 ### Docker & AWS Setup - ~3 hours
 
-- [ ] **#64: Create Dockerfile** (1 hour)
+- [x] **#64: Create Dockerfile** (1 hour)
   - Dependencies: Backend complete
   - Blocks: Deployment
   - Steps: Single-stage build, node:20-slim base, copy files, expose port 3000, add health check
   - Deliverable: Working Docker build
   - Files: backend/Dockerfile
 
-- [ ] **#65: Setup ECR repository** (30 min)
+- [x] **#65: Setup ECR repository** (30 min)
   - Dependencies: AWS account
   - Blocks: Image push
   - Steps: Create private ECR repo, configure lifecycle policy (keep 5 images)
   - Deliverable: ECR repo ready
 
-- [ ] **#66: Push Docker image to ECR** (30 min)
+- [x] **#66: Push Docker image to ECR** (30 min)
   - Dependencies: Dockerfile, ECR repo
   - Blocks: ECS deployment
   - Steps: Build image, tag, authenticate Docker to ECR, push
   - Deliverable: Image in ECR
 
-- [ ] **#67: Create ECS cluster and task definition** (1 hour)
+- [x] **#67: Create ECS cluster and task definition** (1 hour)
   - Dependencies: ECR image
   - Blocks: Service deployment
   - Steps: Create Fargate cluster, define task (0.25 vCPU / 512MB), add environment variables, configure health check
