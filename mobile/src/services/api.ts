@@ -337,7 +337,7 @@ export const messagesApi = {
     // Read audio file as base64 using Expo FileSystem
     // This properly handles file:// URIs on iOS (unlike fetch())
     const base64Audio = await FileSystem.readAsStringAsync(audioFileUri, {
-      encoding: FileSystem.EncodingType.Base64,
+      encoding: 'base64',
     });
 
     // Convert base64 to binary blob for S3 upload
