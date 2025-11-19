@@ -13,6 +13,7 @@
  */
 
 import axios, { AxiosError, AxiosInstance } from 'axios';
+import * as FileSystem from 'expo-file-system';
 import { config } from '../config/env';
 import { storage } from './storage';
 import type {
@@ -331,9 +332,27 @@ export const messagesApi = {
    * @param duration - Audio duration in seconds
    */
   uploadAudioToS3: async (uploadUrl: string, audioFileUri: string, duration: number): Promise<void> => {
-    // Read audio file as blob/binary
-    const response = await fetch(audioFileUri);
-    const audioBlob = await response.blob();
+    console.log('[API] Reading audio file for upload:', { audioFileUri });
+
+    // Read audio file as base64 using Expo FileSystem
+    // This properly handles file:// URIs on iOS (unlike fetch())
+    const base64Audio = await FileSystem.readAsStringAsync(audioFileUri, {
+      encoding: FileSystem.EncodingType.Base64,
+    });
+
+    // Convert base64 to binary blob for S3 upload
+    const binaryString = atob(base64Audio);
+    const bytes = new Uint8Array(binaryString.length);
+    for (let i = 0; i < binaryString.length; i++) {
+      bytes[i] = binaryString.charCodeAt(i);
+    }
+    const audioBlob = new Blob([bytes], { type: 'audio/mp4' });
+
+    console.log('[API] Uploading audio to S3:', {
+      originalFileUri: audioFileUri,
+      blobSize: audioBlob.size,
+      blobType: audioBlob.type,
+    });
 
     // Upload directly to S3 using presigned URL (no JWT needed)
     await retryRequest(async () => {
@@ -343,6 +362,8 @@ export const messagesApi = {
         },
       });
     });
+
+    console.log('[API] S3 upload complete');
   },
 
   /**
