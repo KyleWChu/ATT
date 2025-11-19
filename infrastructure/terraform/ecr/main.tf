@@ -26,15 +26,16 @@ provider "aws" {
 
   default_tags {
     tags = {
-      Project   = "ATT-VoiceMessaging"
-      ManagedBy = "Terraform"
+      Project     = "ATT-VoiceMessaging"
+      ManagedBy   = "Terraform"
+      Environment = var.environment
     }
   }
 }
 
 # ECR Repository for backend Docker images
 resource "aws_ecr_repository" "backend" {
-  name                 = var.repository_name
+  name                 = "${var.repository_name}-${var.environment}"
   image_tag_mutability = "MUTABLE" # Allow overwriting tags like "latest"
 
   # Enable image scanning for security vulnerabilities

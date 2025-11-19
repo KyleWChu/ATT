@@ -26,8 +26,9 @@ provider "aws" {
 
   default_tags {
     tags = {
-      Project   = "ATT-VoiceMessaging"
-      ManagedBy = "Terraform"
+      Project     = "ATT-VoiceMessaging"
+      ManagedBy   = "Terraform"
+      Environment = var.environment
     }
   }
 }
@@ -37,7 +38,7 @@ data "aws_caller_identity" "current" {}
 
 # ECS Cluster
 resource "aws_ecs_cluster" "main" {
-  name = var.cluster_name
+  name = "${var.cluster_name}-${var.environment}"
 
   setting {
     name  = "containerInsights"
@@ -52,17 +53,17 @@ resource "aws_ecs_cluster" "main" {
 
 # CloudWatch Log Group for ECS task logs
 resource "aws_cloudwatch_log_group" "backend" {
-  name              = "/ecs/${var.cluster_name}/${var.service_name}"
+  name              = "/ecs/${var.cluster_name}-${var.environment}/${var.service_name}-${var.environment}"
   retention_in_days = var.log_retention_days
 
   tags = {
-    Name = "ATT Backend Logs"
+    Name = "ATT Backend Logs - ${upper(var.environment)}"
   }
 }
 
 # IAM Role for ECS Task Execution (allows ECS to pull images and write logs)
 resource "aws_iam_role" "ecs_task_execution_role" {
-  name = "${var.cluster_name}-task-execution-role"
+  name = "${var.cluster_name}-${var.environment}-task-execution-role"
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -90,7 +91,7 @@ resource "aws_iam_role_policy_attachment" "ecs_task_execution_role_policy" {
 
 # Additional policy for accessing Secrets Manager (for production secrets)
 resource "aws_iam_role_policy" "ecs_task_execution_secrets_policy" {
-  name = "${var.cluster_name}-secrets-access"
+  name = "${var.cluster_name}-${var.environment}-secrets-access"
   role = aws_iam_role.ecs_task_execution_role.id
 
   policy = jsonencode({
@@ -111,7 +112,7 @@ resource "aws_iam_role_policy" "ecs_task_execution_secrets_policy" {
 
 # IAM Role for ECS Task (allows application to access AWS services like S3)
 resource "aws_iam_role" "ecs_task_role" {
-  name = "${var.cluster_name}-task-role"
+  name = "${var.cluster_name}-${var.environment}-task-role"
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -133,7 +134,7 @@ resource "aws_iam_role" "ecs_task_role" {
 
 # Policy for S3 access (for voice message uploads)
 resource "aws_iam_role_policy" "ecs_task_s3_policy" {
-  name = "${var.cluster_name}-s3-access"
+  name = "${var.cluster_name}-${var.environment}-s3-access"
   role = aws_iam_role.ecs_task_role.id
 
   policy = jsonencode({
@@ -148,8 +149,8 @@ resource "aws_iam_role_policy" "ecs_task_s3_policy" {
           "s3:ListBucket"
         ]
         Resource = [
-          "arn:aws:s3:::att-voice-messages-prod",
-          "arn:aws:s3:::att-voice-messages-prod/*"
+          "arn:aws:s3:::att-voice-messages-${var.environment}",
+          "arn:aws:s3:::att-voice-messages-${var.environment}/*"
         ]
       }
     ]
@@ -158,7 +159,7 @@ resource "aws_iam_role_policy" "ecs_task_s3_policy" {
 
 # ECS Task Definition
 resource "aws_ecs_task_definition" "backend" {
-  family                   = var.service_name
+  family                   = "${var.service_name}-${var.environment}"
   network_mode             = "awsvpc"
   requires_compatibilities = ["FARGATE"]
   cpu                      = var.task_cpu    # 256 = 0.25 vCPU
@@ -169,7 +170,7 @@ resource "aws_ecs_task_definition" "backend" {
 
   container_definitions = jsonencode([
     {
-      name      = var.service_name
+      name      = "${var.service_name}-${var.environment}"
       image     = "${var.ecr_repository_url}:${var.image_tag}"
       essential = true
 
@@ -187,7 +188,7 @@ resource "aws_ecs_task_definition" "backend" {
       environment = [
         {
           name  = "NODE_ENV"
-          value = "production"
+          value = var.environment == "prod" ? "production" : "development"
         },
         {
           name  = "PORT"
@@ -199,7 +200,7 @@ resource "aws_ecs_task_definition" "backend" {
         },
         {
           name  = "S3_BUCKET_NAME"
-          value = "att-voice-messages-prod"
+          value = "att-voice-messages-${var.environment}"
         },
         {
           name  = "FIREBASE_PROJECT_ID"
@@ -211,7 +212,7 @@ resource "aws_ecs_task_definition" "backend" {
         },
         {
           name  = "APNS_PRODUCTION"
-          value = "true"
+          value = var.environment == "prod" ? "true" : "false"
         }
       ]
 
@@ -253,7 +254,7 @@ resource "aws_ecs_task_definition" "backend" {
   ])
 
   tags = {
-    Name        = "ATT Backend Task Definition"
-    Description = "Fargate task for ATT Voice Messaging backend"
+    Name        = "ATT Backend Task Definition - ${upper(var.environment)}"
+    Description = "Fargate task for ATT Voice Messaging backend (${var.environment})"
   }
 }

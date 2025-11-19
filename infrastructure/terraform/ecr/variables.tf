@@ -4,8 +4,14 @@ variable "aws_region" {
   default     = "us-east-1"
 }
 
+variable "environment" {
+  description = "Environment name (dev, staging, prod)"
+  type        = string
+  default     = "prod"
+}
+
 variable "repository_name" {
-  description = "Name of the ECR repository"
+  description = "Base name of the ECR repository (will be suffixed with environment)"
   type        = string
   default     = "att-backend"
 }

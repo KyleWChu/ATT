@@ -1,0 +1,26 @@
+# Example Terraform variables for ECS module
+# Copy this file to terraform.tfvars and customize for your environment
+
+# Environment: dev, staging, or prod
+environment = "prod"
+
+# AWS region
+aws_region = "us-east-1"
+
+# ECR repository URL (output from ecr module)
+# Get this by running: cd ../ecr && terraform output repository_url
+ecr_repository_url = "123456789012.dkr.ecr.us-east-1.amazonaws.com/att-backend-prod"
+
+# Docker image tag to deploy
+image_tag = "latest"
+
+# ECS cluster and service naming
+cluster_name = "att-backend-cluster"
+service_name = "att-backend"
+
+# Task resources
+task_cpu    = "256"  # 0.25 vCPU
+task_memory = "512"  # MB
+
+# CloudWatch log retention (days)
+log_retention_days = 7

@@ -4,14 +4,20 @@ variable "aws_region" {
   default     = "us-east-1"
 }
 
+variable "environment" {
+  description = "Environment name (dev, staging, prod)"
+  type        = string
+  default     = "prod"
+}
+
 variable "cluster_name" {
-  description = "Name of the ECS cluster"
+  description = "Base name of the ECS cluster (will be suffixed with environment)"
   type        = string
   default     = "att-backend-cluster"
 }
 
 variable "service_name" {
-  description = "Name of the ECS service and task family"
+  description = "Base name of the ECS service and task family (will be suffixed with environment)"
   type        = string
   default     = "att-backend"
 }
