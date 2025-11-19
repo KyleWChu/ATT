@@ -1,0 +1,15 @@
+# Example Terraform variables for ECR module
+# Copy this file to terraform.tfvars and customize for your environment
+
+# Environment: dev, staging, or prod
+environment = "prod"
+
+# AWS region
+aws_region = "us-east-1"
+
+# Repository name (will be suffixed with environment, e.g., att-backend-prod)
+repository_name = "att-backend"
+
+# Maximum number of images to keep (older images auto-deleted)
+# Recommended: 3 for dev, 5 for staging/prod
+max_image_count = 5
