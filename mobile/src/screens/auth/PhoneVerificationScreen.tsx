@@ -270,6 +270,7 @@ export default function PhoneVerificationScreen() {
               left={<TextInput.Icon icon="lock" />}
               style={styles.input}
               maxLength={6}
+              placeholderTextColor="rgba(0,0,0,0.3)"
             />
 
             {/* Validation Error (inline) */}

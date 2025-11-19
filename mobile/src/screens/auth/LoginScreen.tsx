@@ -310,6 +310,7 @@ export default function LoginScreen() {
                 error={hasValidationError || !!error}
                 style={styles.phoneInputPart}
                 placeholder="555"
+                placeholderTextColor="rgba(0,0,0,0.3)"
                 autoFocus
               />
 
@@ -327,6 +328,7 @@ export default function LoginScreen() {
                 error={hasValidationError || !!error}
                 style={styles.phoneInputPart}
                 placeholder="123"
+                placeholderTextColor="rgba(0,0,0,0.3)"
               />
 
               <Text style={styles.phoneSeparator}>-</Text>
@@ -343,6 +345,7 @@ export default function LoginScreen() {
                 error={hasValidationError || !!error}
                 style={styles.phoneInputPartLast}
                 placeholder="4567"
+                placeholderTextColor="rgba(0,0,0,0.3)"
               />
             </View>
 
