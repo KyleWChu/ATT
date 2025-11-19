@@ -76,7 +76,7 @@ async function testMessageUrl() {
     const audioUrl = await getSignedUrl(s3Client, command, {
       expiresIn: 3600,
       signableHeaders: new Set(['host']),
-      unhoistableHeaders: new Set(['x-amz-checksum-mode', 'x-id']),
+      unhoistableHeaders: new Set(['x-amz-checksum-mode', 'x-amz-content-sha256', 'x-id']),
     });
 
     console.log('✅ Presigned URL generated:');

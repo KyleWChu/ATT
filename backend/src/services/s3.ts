@@ -202,15 +202,9 @@ export async function generatePresignedGetUrl(key: string): Promise<string> {
     });
 
     // Generate presigned URL with 60-minute expiration
-    // Note: signableHeaders explicitly lists which headers to sign
-    // Omitting checksum headers prevents them from being added to the URL
+    // Simplified configuration for maximum iOS compatibility
     const presignedUrl = await getSignedUrl(client, command, {
       expiresIn: S3_PRESIGNED_GET_EXPIRY_SECONDS,
-      // Only sign essential headers (not checksum-related ones)
-      signableHeaders: new Set(['host']),
-      // Prevent SDK from adding non-signable headers
-      // CRITICAL: x-amz-content-sha256 must be unhoistable to prevent iOS playback errors
-      unhoistableHeaders: new Set(['x-amz-checksum-mode', 'x-amz-content-sha256', 'x-id']),
     });
 
     return presignedUrl;
