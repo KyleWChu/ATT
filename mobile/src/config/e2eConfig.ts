@@ -11,19 +11,14 @@
  */
 
 // Check if running under Detox
+// When Detox is active, global.__DETOX__ is set to true
 const isDetoxEnvironment = typeof global !== 'undefined' && (global as any).__DETOX__;
 
-// Check for E2E_MOCK_MODE launch argument
-// This is passed via Detox launchArgs in test setup
-const hasE2EMockArg =
-  isDetoxEnvironment &&
-  (global as any).LAUNCH_ARGS &&
-  (global as any).LAUNCH_ARGS.E2E_MOCK_MODE === 'true';
-
 /**
- * True when app is running in E2E test mode with mocking enabled
+ * True when app is running in E2E test mode
+ * Simply checks if Detox is present - we don't need additional flags
  */
-export const isE2EMode = isDetoxEnvironment && hasE2EMockArg;
+export const isE2EMode = isDetoxEnvironment;
 
 /**
  * Get launch argument value

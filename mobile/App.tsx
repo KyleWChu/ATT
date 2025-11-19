@@ -108,9 +108,14 @@ export default function App() {
         // ───────────────────────────────────────────────────────────────────
         // STEP 4: Load stored auth state
         // ───────────────────────────────────────────────────────────────────
-        console.log('[App] Loading stored auth state...');
-        await loadStoredAuth();
-        console.log('[App] Auth state loaded');
+        // Skip loading auth in E2E mode (SecureStore can hang during tests)
+        if (!isE2EMode) {
+          console.log('[App] Loading stored auth state...');
+          await loadStoredAuth();
+          console.log('[App] Auth state loaded');
+        } else {
+          console.log('[App] E2E mode - skipping auth state load');
+        }
 
         // Mark app as ready
         setIsReady(true);
