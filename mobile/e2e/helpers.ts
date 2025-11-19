@@ -184,7 +184,15 @@ export async function waitForElementVisible(
  */
 export async function typeIntoInput(testID: string, text: string): Promise<void> {
   await element(by.id(testID)).tap();
-  await element(by.id(testID)).typeText(text);
+  // For phone input, use replaceText to trigger paste logic
+  // For other inputs, use typeText
+  if (testID === 'phone-input') {
+    // Remove +1 prefix if present (country code is already selected)
+    const digits = text.replace(/^\+1/, '');
+    await element(by.id(testID)).replaceText(digits);
+  } else {
+    await element(by.id(testID)).typeText(text);
+  }
 }
 
 /**
