@@ -19,6 +19,9 @@ import { device } from 'detox';
  * Runs before all tests
  */
 beforeAll(async () => {
+  // Clear keychain before launching app to ensure clean state
+  await device.clearKeychain();
+
   // Launch app with permissions
   await device.launchApp({
     permissions: {
@@ -38,6 +41,10 @@ beforeAll(async () => {
  * Runs before each test
  */
 beforeEach(async () => {
+  // Clear keychain (SecureStore data) to ensure clean auth state
+  // This prevents the app from loading persisted credentials
+  await device.clearKeychain();
+
   // Reload app to clean state between tests
   await device.reloadReactNative();
 });
