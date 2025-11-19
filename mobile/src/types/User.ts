@@ -20,6 +20,9 @@ export interface User {
   /** User's phone number in E.164 format (e.g., +1234567890) */
   phoneNumber: string;
 
+  /** Optional display name for the user */
+  displayName?: string;
+
   /** ISO timestamp when user account was created */
   createdAt: string;
 

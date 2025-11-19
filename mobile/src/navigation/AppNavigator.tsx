@@ -14,6 +14,7 @@ import RecordingScreen from '../screens/messages/RecordingScreen';
 import GroupListScreen from '../screens/groups/GroupListScreen';
 import CreateGroupScreen from '../screens/groups/CreateGroupScreen';
 import GroupChatScreen from '../screens/groups/GroupChatScreen';
+import ProfileScreen from '../screens/ProfileScreen';
 
 // Type definitions for navigation params
 export type AuthStackParamList = {
@@ -37,6 +38,7 @@ export type MainStackParamList = {
   PlayAll: {
     groupId: string;
   };
+  Profile: undefined;
 };
 
 export type RootStackParamList = {
@@ -90,6 +92,12 @@ function MainNavigator() {
       <MainStack.Screen
         name="GroupChat"
         component={GroupChatScreen}
+      />
+
+      {/* Profile Screen */}
+      <MainStack.Screen
+        name="Profile"
+        component={ProfileScreen}
       />
 
       {/* Deprecated Home Screen (keep for backwards compatibility) */}
