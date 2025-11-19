@@ -19,8 +19,9 @@ import { device } from 'detox';
  * Runs before all tests
  */
 beforeAll(async () => {
-  // Clear keychain before launching app to ensure clean state
-  await device.clearKeychain();
+  // Uninstall app to ensure completely clean state
+  await device.uninstallApp();
+  await device.installApp();
 
   // Launch app with permissions
   await device.launchApp({
@@ -41,12 +42,22 @@ beforeAll(async () => {
  * Runs before each test
  */
 beforeEach(async () => {
-  // Clear keychain (SecureStore data) to ensure clean auth state
-  // This prevents the app from loading persisted credentials
-  await device.clearKeychain();
+  // Terminate and relaunch app with delete: true to clear all app data
+  // This ensures each test starts from a completely clean state
+  await device.terminateApp();
 
-  // Reload app to clean state between tests
-  await device.reloadReactNative();
+  await device.launchApp({
+    permissions: {
+      microphone: 'YES',
+      notifications: 'YES',
+    },
+    delete: true, // Clears all app data including SecureStore
+    newInstance: true,
+    launchArgs: {
+      detoxPrintBusyIdleResources: 'YES',
+      E2E_MOCK_MODE: 'true',
+    },
+  });
 });
 
 /**
