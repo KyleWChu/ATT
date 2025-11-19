@@ -209,7 +209,8 @@ export async function generatePresignedGetUrl(key: string): Promise<string> {
       // Only sign essential headers (not checksum-related ones)
       signableHeaders: new Set(['host']),
       // Prevent SDK from adding non-signable headers
-      unhoistableHeaders: new Set(['x-amz-checksum-mode', 'x-id']),
+      // CRITICAL: x-amz-content-sha256 must be unhoistable to prevent iOS playback errors
+      unhoistableHeaders: new Set(['x-amz-checksum-mode', 'x-amz-content-sha256', 'x-id']),
     });
 
     return presignedUrl;
