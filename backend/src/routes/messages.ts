@@ -527,6 +527,7 @@ router.post(
           timestamp: messageResponse.timestamp,
           expiresAt: messageResponse.expiresAt,
           playedBy: messageResponse.playedBy,
+          transcript: messageResponse.transcript,
         },
         audioUrl: messageResponse.audioUrl,
       });
@@ -717,6 +718,7 @@ router.get(
           expiresAt: msg.expiresAt,
           playedBy: msg.playedBy,
           audioUrl: msg.audioUrl,
+          transcript: msg.transcript,
         })),
       });
     } catch (error) {
@@ -912,6 +914,7 @@ router.get(
           expiresAt: msg.expiresAt,
           playedBy: msg.playedBy,
           audioUrl: msg.audioUrl,
+          transcript: msg.transcript,
         })),
       });
     } catch (error) {
