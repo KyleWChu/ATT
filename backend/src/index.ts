@@ -5,11 +5,13 @@ import healthRouter from './routes/health';
 import authRouter from './routes/auth';
 import groupsRouter from './routes/groups';
 import messagesRouter from './routes/messages';
+import usersRouter from './routes/users';
 
 // Import models to register them with Mongoose
 import './models/User';
 import './models/Group';
 import './models/VoiceMessage';
+import './models/PendingInvite';
 
 const app = express();
 
@@ -22,6 +24,7 @@ app.use(healthRouter);
 app.use(authRouter);
 app.use(groupsRouter);
 app.use(messagesRouter);
+app.use(usersRouter);
 
 // Basic route
 app.get('/', (_req: Request, res: Response) => {

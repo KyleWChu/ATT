@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { verifyIdToken } from '../services/firebase';
 import { signToken } from '../services/jwt';
 import { User } from '../models/User';
+import { Group } from '../models/Group';
+import { PendingInvite } from '../models/PendingInvite';
 
 const router = Router();
 
@@ -27,6 +29,7 @@ interface AuthSuccessResponse {
     phoneNumber: string;
     lastLoginAt: string;
   };
+  joinedGroups?: string[]; // Group IDs the user was auto-joined to from pending invites
 }
 
 /**
@@ -135,6 +138,9 @@ router.post('/auth', async (req: Request, res: Response<AuthSuccessResponse | Au
     // Lookup by Firebase UID (primary key) to prevent phone number recycling issues
     let user = await User.findOne({ firebaseUID: firebaseUser.uid });
 
+    // Track groups user was auto-joined to
+    let joinedGroups: string[] = [];
+
     if (!user) {
       // New user - create account
       user = await User.create({
@@ -149,6 +155,52 @@ router.post('/auth', async (req: Request, res: Response<AuthSuccessResponse | Au
         userID: user.userID,
         firebaseUID: firebaseUser.uid,
       });
+
+      // Check for pending invites and auto-join groups
+      const pendingInvites = await PendingInvite.find({
+        phoneNumber: firebaseUser.phoneNumber,
+      });
+
+      if (pendingInvites.length > 0) {
+        const now = new Date();
+
+        // Add user to each invited group
+        for (const invite of pendingInvites) {
+          try {
+            await Group.updateOne(
+              { groupID: invite.groupID },
+              {
+                $push: {
+                  members: {
+                    userID: user.userID,
+                    joinedAt: now,
+                  },
+                },
+              }
+            );
+            joinedGroups.push(invite.groupID);
+          } catch (error) {
+            console.error('❌ Failed to auto-join group:', {
+              timestamp: new Date().toISOString(),
+              userID: user.userID,
+              groupID: invite.groupID,
+              error: error instanceof Error ? error.message : 'Unknown error',
+            });
+          }
+        }
+
+        // Delete processed pending invites
+        await PendingInvite.deleteMany({
+          phoneNumber: firebaseUser.phoneNumber,
+        });
+
+        console.log('✅ User auto-joined groups from pending invites:', {
+          timestamp: new Date().toISOString(),
+          userID: user.userID,
+          groupsJoined: joinedGroups.length,
+          groupIDs: joinedGroups,
+        });
+      }
     } else {
       // Existing user - update lastLoginAt and phone number (in case it changed)
       user.lastLoginAt = new Date();
@@ -166,14 +218,21 @@ router.post('/auth', async (req: Request, res: Response<AuthSuccessResponse | Au
     const token = signToken({ userID: user.userID });
 
     // Step 6: Return success response
-    res.status(200).json({
+    const response: AuthSuccessResponse = {
       token,
       user: {
         userID: user.userID,
         phoneNumber: user.phoneNumber,
         lastLoginAt: user.lastLoginAt.toISOString(),
       },
-    });
+    };
+
+    // Include joined groups if any (only for new users)
+    if (joinedGroups.length > 0) {
+      response.joinedGroups = joinedGroups;
+    }
+
+    res.status(200).json(response);
   } catch (error) {
     // Catch any unexpected errors
     console.error('❌ Auth endpoint error:', {

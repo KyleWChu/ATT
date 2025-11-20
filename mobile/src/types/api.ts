@@ -9,7 +9,7 @@
  */
 
 import { User } from './User';
-import { Group, GroupMember } from './Group';
+import { Group, GroupMember, PendingInvite } from './Group';
 import { VoiceMessage, ITranscript } from './VoiceMessage';
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -69,6 +69,39 @@ export interface AuthResponse {
     /** ISO timestamp of last login */
     lastLoginAt: string;
   };
+
+  /** Group IDs the user was auto-joined to from pending invites (only for new users) */
+  joinedGroups?: string[];
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// USER ENDPOINTS
+// ═════════════════════════════════════════════════════════════════════════════
+
+/**
+ * POST /users/check-phones - Check which phone numbers are registered
+ *
+ * Request body for checking phone number registration status.
+ */
+export interface CheckPhonesRequest {
+  /** Array of phone numbers to check in E.164 format */
+  phoneNumbers: string[];
+}
+
+/**
+ * POST /users/check-phones - Success Response
+ *
+ * Returns separate lists of registered and unregistered phone numbers.
+ */
+export interface CheckPhonesResponse {
+  /** Registered users with their userID and phoneNumber */
+  registered: Array<{
+    userID: string;
+    phoneNumber: string;
+  }>;
+
+  /** Phone numbers that are not registered */
+  unregistered: string[];
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -106,6 +139,9 @@ export interface CreateGroupResponse {
 
   /** Array of members with populated phone numbers */
   members: GroupMember[];
+
+  /** Array of pending invites for unregistered phone numbers */
+  pendingInvites: PendingInvite[];
 
   /** ISO timestamp when group was created */
   createdAt: string;
