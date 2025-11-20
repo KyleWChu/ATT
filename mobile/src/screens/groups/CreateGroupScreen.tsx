@@ -160,12 +160,14 @@ export default function CreateGroupScreen() {
    * Handle contacts button press - request permission and load contacts
    */
   const handleContactsButtonPress = useCallback(async () => {
-    if (contactsInitialized) {
-      // Already loaded, just focus on input
+    if (contactsInitialized || isLoadingContactsRef.current) {
+      // Already loaded or loading
       return;
     }
 
+    isLoadingContactsRef.current = true;
     const contacts = await requestAndFetch();
+    isLoadingContactsRef.current = false;
     setAllContacts(contacts);
     setContactsInitialized(true);
 
@@ -381,20 +383,25 @@ export default function CreateGroupScreen() {
               {/* Contact Suggestions Dropdown */}
               {showContactSuggestions && filteredContacts.length > 0 && (
                 <View style={styles.suggestionsContainer}>
-                  {filteredContacts.map((contact) => (
-                    <TouchableOpacity
-                      key={contact.recordID}
-                      style={styles.suggestionItem}
-                      onPress={() => handleSelectContact(contact)}
-                    >
-                      <Text style={styles.suggestionName}>
-                        {getContactDisplayName(contact)}
-                      </Text>
-                      <Text style={styles.suggestionPhone}>
-                        {extractBestPhoneNumber(contact)}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
+                  {filteredContacts.map((contact) => {
+                    const phone = extractBestPhoneNumber(contact);
+                    return (
+                      <TouchableOpacity
+                        key={contact.recordID}
+                        style={styles.suggestionItem}
+                        onPress={() => handleSelectContact(contact)}
+                      >
+                        <Text style={styles.suggestionName}>
+                          {getContactDisplayName(contact)}
+                        </Text>
+                        {phone && (
+                          <Text style={styles.suggestionPhone}>
+                            {phone}
+                          </Text>
+                        )}
+                      </TouchableOpacity>
+                    );
+                  })}
                 </View>
               )}
 
