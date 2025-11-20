@@ -17,7 +17,7 @@
  * - React Navigation
  */
 
-import React, { useState, useCallback, useRef } from 'react';
+import React, { useState, useCallback, useRef, useEffect } from 'react';
 import {
   View,
   StyleSheet,
@@ -84,7 +84,17 @@ export default function CreateGroupScreen() {
   // Refs for async operations
   const phoneInputRef = useRef(phoneInput);
   const isLoadingContactsRef = useRef(false);
+  const blurTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   phoneInputRef.current = phoneInput;
+
+  // Cleanup timeout on unmount
+  useEffect(() => {
+    return () => {
+      if (blurTimeoutRef.current) {
+        clearTimeout(blurTimeoutRef.current);
+      }
+    };
+  }, []);
 
   // ─────────────────────────────────────────────────────────────────────────
   // VALIDATION
@@ -378,7 +388,7 @@ export default function CreateGroupScreen() {
                 onChangeText={handlePhoneInputChange}
                 onBlur={() => {
                   // Delay to allow tap on suggestion to register
-                  setTimeout(() => setShowContactSuggestions(false), 150);
+                  blurTimeoutRef.current = setTimeout(() => setShowContactSuggestions(false), 150);
                 }}
                 keyboardType="default"
                 autoCapitalize="none"

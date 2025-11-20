@@ -14,8 +14,6 @@ import { getContactDisplayName } from '../utils/phoneUtils';
 interface UseContactsReturn {
   /** Whether contacts are currently loading */
   isLoading: boolean;
-  /** Current permission status */
-  permissionStatus: 'undetermined' | 'authorized' | 'denied';
   /** Request permission and fetch contacts */
   requestAndFetch: () => Promise<Contact[]>;
   /** Search contacts by name or phone number */
@@ -24,7 +22,6 @@ interface UseContactsReturn {
 
 export function useContacts(): UseContactsReturn {
   const [isLoading, setIsLoading] = useState(false);
-  const [permissionStatus, setPermissionStatus] = useState<'undetermined' | 'authorized' | 'denied'>('undetermined');
 
   /**
    * Request contacts permission (just-in-time)
@@ -34,7 +31,6 @@ export function useContacts(): UseContactsReturn {
       const status = await Contacts.checkPermission();
 
       if (status === 'authorized') {
-        setPermissionStatus('authorized');
         return true;
       }
 
@@ -55,18 +51,14 @@ export function useContacts(): UseContactsReturn {
             },
           ]
         );
-        setPermissionStatus('denied');
         return false;
       }
 
       // Status is 'undefined' - need to request
       const newStatus = await Contacts.requestPermission();
-      const granted = newStatus === 'authorized';
-      setPermissionStatus(granted ? 'authorized' : 'denied');
-      return granted;
+      return newStatus === 'authorized';
     } catch (error) {
       console.error('[useContacts] Permission error:', error);
-      setPermissionStatus('denied');
       return false;
     }
   }, []);
@@ -153,7 +145,6 @@ export function useContacts(): UseContactsReturn {
 
   return {
     isLoading,
-    permissionStatus,
     requestAndFetch,
     searchContacts,
   };
