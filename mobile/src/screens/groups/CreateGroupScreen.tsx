@@ -46,6 +46,7 @@ import type { Contact, SelectedContact } from '../../types/Contact';
 import {
   extractBestPhoneNumber,
   getContactDisplayName,
+  isValidE164,
 } from '../../utils/phoneUtils';
 
 type CreateGroupNavigationProp = StackNavigationProp<MainStackParamList, 'CreateGroup'>;
@@ -188,6 +189,18 @@ export default function CreateGroupScreen() {
     const phoneNumber = extractBestPhoneNumber(contact);
     if (!phoneNumber) {
       Alert.alert('No Phone Number', 'This contact has no phone number.');
+      return;
+    }
+
+    // Validate phone number format after normalization
+    if (!isValidE164(phoneNumber)) {
+      const displayName = getContactDisplayName(contact);
+      Alert.alert(
+        'Invalid Phone Number',
+        `The phone number for ${displayName} could not be converted to a valid format. Please add them manually using their full phone number with country code (e.g., +1234567890).`
+      );
+      setShowContactSuggestions(false);
+      setPhoneInput('');
       return;
     }
 
@@ -363,6 +376,10 @@ export default function CreateGroupScreen() {
                 placeholder="Search contacts or +1234567890"
                 value={phoneInput}
                 onChangeText={handlePhoneInputChange}
+                onBlur={() => {
+                  // Delay to allow tap on suggestion to register
+                  setTimeout(() => setShowContactSuggestions(false), 150);
+                }}
                 keyboardType="default"
                 autoCapitalize="none"
                 autoComplete="tel"
