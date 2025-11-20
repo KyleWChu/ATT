@@ -192,7 +192,7 @@ export default function RecordingScreen() {
             setWaveformData((prev) => {
               // Convert dB to linear scale (0-1)
               // -160 dB = silence, 0 dB = max
-              const db = progress.currentMetering || -160;
+              const db = progress.currentMetering ?? -160;
               const normalized = Math.max(0, Math.min(1, (db + 60) / 60)); // Map -60dB to 0dB -> 0 to 1
               const newData = [...prev, normalized];
               // Keep only last N bars
