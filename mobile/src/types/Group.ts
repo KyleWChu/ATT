@@ -25,6 +25,23 @@ export interface GroupMember {
 }
 
 /**
+ * Pending Invite Interface
+ *
+ * Represents an invitation to join a group for an unregistered phone number.
+ * When the user signs up, they are automatically added to the group.
+ */
+export interface PendingInvite {
+  /** Phone number of the invited person in E.164 format */
+  phoneNumber: string;
+
+  /** User ID of the person who sent the invite */
+  invitedBy: string;
+
+  /** ISO timestamp when the invite was created */
+  createdAt: string;
+}
+
+/**
  * Group Interface
  *
  * Core group data returned from the backend API.
@@ -42,6 +59,9 @@ export interface Group {
 
   /** Array of group members with populated user details */
   members: GroupMember[];
+
+  /** Array of pending invites for unregistered phone numbers */
+  pendingInvites?: PendingInvite[];
 
   /** Number of unheard messages in this group for the current user (only returned by GET /groups) */
   unheardCount?: number;

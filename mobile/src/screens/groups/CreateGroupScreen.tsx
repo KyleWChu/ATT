@@ -25,6 +25,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   Alert,
+  Linking,
   TouchableOpacity,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -282,6 +283,21 @@ export default function CreateGroupScreen() {
   }, [selectedContacts]);
 
   /**
+   * Open native SMS composer with invite message
+   */
+  const openSmsInvite = useCallback((phoneNumber: string, groupName: string) => {
+    const message = `Join me on After the Tone! Download the app to join our group "${groupName}": https://afterthetone.app/invite`;
+    const smsUrl = Platform.OS === 'ios'
+      ? `sms:${phoneNumber}&body=${encodeURIComponent(message)}`
+      : `sms:${phoneNumber}?body=${encodeURIComponent(message)}`;
+
+    Linking.openURL(smsUrl).catch((err) => {
+      console.error('[CreateGroupScreen] Failed to open SMS:', err);
+      Alert.alert('Error', 'Could not open SMS app');
+    });
+  }, []);
+
+  /**
    * Handle "Create Group" button press
    */
   const handleCreateGroup = useCallback(async () => {
@@ -312,12 +328,50 @@ export default function CreateGroupScreen() {
 
     if (createdGroup) {
       console.log('[CreateGroupScreen] Group created successfully');
-      // Navigate back to group list
-      navigation.goBack();
+
+      // Check for pending invites (unregistered users)
+      const pendingInvites = createdGroup.pendingInvites || [];
+
+      if (pendingInvites.length > 0) {
+        // Show alert to send SMS invites
+        const phoneNumbers = pendingInvites.map((invite) => invite.phoneNumber);
+        const phoneList = phoneNumbers.join(', ');
+
+        Alert.alert(
+          'Send Invites?',
+          `The following numbers aren't registered yet:\n\n${phoneList}\n\nWould you like to send them a text invite?`,
+          [
+            {
+              text: 'Skip',
+              style: 'cancel',
+              onPress: () => navigation.goBack(),
+            },
+            {
+              text: 'Send Invites',
+              onPress: () => {
+                // Open SMS for each unregistered number
+                // For multiple numbers, we'll open for the first one
+                // User can come back and send more from group details
+                if (phoneNumbers.length === 1) {
+                  openSmsInvite(phoneNumbers[0], trimmedName);
+                } else {
+                  // For multiple, open SMS with all numbers (comma-separated)
+                  const allNumbers = phoneNumbers.join(',');
+                  openSmsInvite(allNumbers, trimmedName);
+                }
+                navigation.goBack();
+              },
+            },
+          ]
+        );
+      } else {
+        // No pending invites, just navigate back
+        navigation.goBack();
+      }
     } else {
       console.log('[CreateGroupScreen] Group creation failed (error displayed by store)');
     }
-  }, [groupName, memberPhones, createGroup, clearError, navigation]);
+  }, [groupName, memberPhones, createGroup, clearError, navigation, openSmsInvite]);
 
   /**
    * Handle cancel button press

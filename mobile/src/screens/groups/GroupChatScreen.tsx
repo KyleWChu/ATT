@@ -300,7 +300,10 @@ export default function GroupChatScreen() {
             {currentGroup.name}
           </Text>
           <Text style={styles.headerSubtitle}>
-            {currentGroup.members.length} members
+            {currentGroup.members.length} member{currentGroup.members.length !== 1 ? 's' : ''}
+            {currentGroup.pendingInvites && currentGroup.pendingInvites.length > 0 && (
+              ` · ${currentGroup.pendingInvites.length} pending`
+            )}
           </Text>
         </View>
       </View>

@@ -5,6 +5,7 @@ import { authMiddleware } from '../middleware/auth';
 import { Group, IGroupMember } from '../models/Group';
 import { User } from '../models/User';
 import { VoiceMessage } from '../models/VoiceMessage';
+import { PendingInvite } from '../models/PendingInvite';
 import {
   populateMemberPhoneNumbers,
   isUserMemberOfGroup,
@@ -32,6 +33,15 @@ const CreateGroupSchema = z.object({
 });
 
 /**
+ * Pending Invite Info for responses
+ */
+interface PendingInviteInfo {
+  phoneNumber: string;
+  invitedBy: string;
+  createdAt: string;
+}
+
+/**
  * Success Response Interface for POST /groups
  *
  * Returns the created group with populated member details.
@@ -45,6 +55,7 @@ interface CreateGroupSuccessResponse {
     phoneNumber: string;
     joinedAt: string;
   }>;
+  pendingInvites: PendingInviteInfo[];
   createdAt: string;
   updatedAt: string;
 }
@@ -139,25 +150,22 @@ router.post(
       const { name, memberPhoneNumbers } = parseResult.data;
       const creatorUserId = req.userId!; // Guaranteed by authMiddleware
 
-      // Step 2-4: Validate all phone numbers are registered
-      const validationResult = await validatePhoneNumbersRegistered(memberPhoneNumbers);
+      // Step 2-4: Check which phone numbers are registered
+      // Remove duplicates and normalize
+      const uniquePhoneNumbers = [...new Set(memberPhoneNumbers.map((p) => p.trim()))];
 
-      if (!validationResult.valid) {
-        console.error('❌ Group creation failed: Unregistered phone numbers', {
-          timestamp: new Date().toISOString(),
-          userId: creatorUserId,
-          unregisteredPhoneNumbers: validationResult.unregisteredPhoneNumbers,
-        });
+      // Look up all phone numbers in User collection
+      const registeredUsers = await User.find({
+        phoneNumber: { $in: uniquePhoneNumbers },
+      }).select('userID phoneNumber');
 
-        res.status(404).json({
-          error: 'NotFound',
-          message: `The following phone numbers are not registered: ${validationResult.unregisteredPhoneNumbers.join(', ')}. Ask them to sign up first.`,
-          unregisteredPhoneNumbers: validationResult.unregisteredPhoneNumbers,
-        });
-        return;
-      }
+      // Separate registered and unregistered
+      const foundPhoneNumbers = new Set(registeredUsers.map((u) => u.phoneNumber));
+      const unregisteredPhoneNumbers = uniquePhoneNumbers.filter(
+        (phone) => !foundPhoneNumbers.has(phone)
+      );
 
-      const users = validationResult.users;
+      const users = registeredUsers as UserSelectType[];
 
       // Step 5: Get creator user to auto-add to members
       const creator = await User.findOne({ userID: creatorUserId }).select('userID phoneNumber');
@@ -199,15 +207,54 @@ router.post(
         members,
       });
 
+      // Step 8: Create PendingInvites for unregistered phone numbers
+      const pendingInvites: PendingInviteInfo[] = [];
+      if (unregisteredPhoneNumbers.length > 0) {
+        const invitePromises = unregisteredPhoneNumbers.map(async (phoneNumber) => {
+          try {
+            // Use upsert to handle re-invites after expiry
+            const invite = await PendingInvite.findOneAndUpdate(
+              { groupID: group.groupID, phoneNumber },
+              {
+                groupID: group.groupID,
+                phoneNumber,
+                invitedBy: creatorUserId,
+                expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+              },
+              { upsert: true, new: true, setDefaultsOnInsert: true }
+            );
+            return {
+              phoneNumber: invite.phoneNumber,
+              invitedBy: invite.invitedBy,
+              createdAt: invite.createdAt.toISOString(),
+            };
+          } catch (error) {
+            console.error('❌ Failed to create pending invite:', {
+              timestamp: new Date().toISOString(),
+              groupID: group.groupID,
+              phoneNumber,
+              error: error instanceof Error ? error.message : 'Unknown error',
+            });
+            return null;
+          }
+        });
+
+        const inviteResults = await Promise.all(invitePromises);
+        pendingInvites.push(
+          ...inviteResults.filter((invite): invite is PendingInviteInfo => invite !== null)
+        );
+      }
+
       console.log('✅ Group created:', {
         timestamp: new Date().toISOString(),
         groupID: group.groupID,
         name: group.name,
         createdBy: creatorUserId,
         memberCount: members.length,
+        pendingInviteCount: pendingInvites.length,
       });
 
-      // Step 8: Build response with populated member details
+      // Step 9: Build response with populated member details and pending invites
       const response: CreateGroupSuccessResponse = {
         groupID: group.groupID,
         name: group.name,
@@ -217,6 +264,7 @@ router.post(
           phoneNumber: user.phoneNumber,
           joinedAt: now.toISOString(),
         })),
+        pendingInvites,
         createdAt: group.createdAt.toISOString(),
         updatedAt: group.updatedAt.toISOString(),
       };
@@ -253,6 +301,7 @@ interface GetGroupsSuccessResponse {
       userID: string;
       phoneNumber: string;
     }>;
+    pendingInvites: PendingInviteInfo[];
     unheardCount: number;
     createdAt: string;
     updatedAt: string;
@@ -354,6 +403,8 @@ router.get(
       // Step 5: Calculate unheard message count for each group
       // Query: Messages where groupID matches, not expired, and userId NOT in playedBy array
       const now = new Date();
+      const groupIds = groups.map((g) => g.groupID);
+
       const unheardCountsPromises = groups.map(async (group) => {
         const count = await VoiceMessage.countDocuments({
           groupID: group.groupID,
@@ -368,7 +419,24 @@ router.get(
         unheardCountsResults.map((result) => [result.groupID, result.unheardCount])
       );
 
-      // Step 6: Build response with populated member details and unheard counts
+      // Step 5b: Fetch pending invites for all groups
+      const allPendingInvites = await PendingInvite.find({
+        groupID: { $in: groupIds },
+      });
+
+      // Group pending invites by groupID
+      const pendingInvitesMap = new Map<string, PendingInviteInfo[]>();
+      allPendingInvites.forEach((invite) => {
+        const existing = pendingInvitesMap.get(invite.groupID) || [];
+        existing.push({
+          phoneNumber: invite.phoneNumber,
+          invitedBy: invite.invitedBy,
+          createdAt: invite.createdAt.toISOString(),
+        });
+        pendingInvitesMap.set(invite.groupID, existing);
+      });
+
+      // Step 6: Build response with populated member details, pending invites, and unheard counts
       const response: GetGroupsSuccessResponse = {
         groups: groups.map((group) => ({
           groupID: group.groupID,
@@ -378,6 +446,7 @@ router.get(
             userID: member.userID,
             phoneNumber: userMap.get(member.userID) || 'Unknown', // Fallback for data integrity issues
           })),
+          pendingInvites: pendingInvitesMap.get(group.groupID) || [],
           unheardCount: unheardCountsMap.get(group.groupID) || 0,
           createdAt: group.createdAt.toISOString(),
           updatedAt: group.updatedAt.toISOString(),
@@ -421,6 +490,7 @@ interface GetGroupByIdSuccessResponse {
     userID: string;
     phoneNumber: string;
   }>;
+  pendingInvites: PendingInviteInfo[];
   createdAt: string;
   updatedAt: string;
 }
@@ -525,7 +595,15 @@ router.get(
       // Step 5-6: Populate phone numbers for all members
       const userMap = await populateMemberPhoneNumbers(memberUserIds);
 
-      // Step 7: Build response with populated member details
+      // Step 6b: Fetch pending invites for this group
+      const pendingInviteDocs = await PendingInvite.find({ groupID: group.groupID });
+      const pendingInvites: PendingInviteInfo[] = pendingInviteDocs.map((invite) => ({
+        phoneNumber: invite.phoneNumber,
+        invitedBy: invite.invitedBy,
+        createdAt: invite.createdAt.toISOString(),
+      }));
+
+      // Step 7: Build response with populated member details and pending invites
       const response: GetGroupByIdSuccessResponse = {
         groupID: group.groupID,
         name: group.name,
@@ -534,6 +612,7 @@ router.get(
           userID: member.userID,
           phoneNumber: userMap.get(member.userID) || 'Unknown', // Fallback for data integrity issues
         })),
+        pendingInvites,
         createdAt: group.createdAt.toISOString(),
         updatedAt: group.updatedAt.toISOString(),
       };
@@ -590,6 +669,7 @@ interface UpdateMembersSuccessResponse {
     phoneNumber: string;
     joinedAt: string;
   }>;
+  pendingInvites: PendingInviteInfo[];
   createdAt: string;
   updatedAt: string;
 }
@@ -710,42 +790,76 @@ router.put(
         return;
       }
 
-      // Step 4-6: Validate all phone numbers are registered
-      const validationResult = await validatePhoneNumbersRegistered(phoneNumbers);
+      // Step 4-6: Check which phone numbers are registered
+      // Remove duplicates and normalize
+      const uniquePhoneNumbers = [...new Set(phoneNumbers.map((p) => p.trim()))];
 
-      if (!validationResult.valid) {
-        console.error('❌ Update members failed: Unregistered phone numbers', {
-          timestamp: new Date().toISOString(),
-          userId,
-          groupID,
-          unregisteredPhoneNumbers: validationResult.unregisteredPhoneNumbers,
-        });
+      // Look up all phone numbers in User collection
+      const registeredUsers = await User.find({
+        phoneNumber: { $in: uniquePhoneNumbers },
+      }).select('userID phoneNumber');
 
-        res.status(404).json({
-          error: 'NotFound',
-          message: `The following phone numbers are not registered: ${validationResult.unregisteredPhoneNumbers.join(', ')}. Ask them to sign up first.`,
-          unregisteredPhoneNumbers: validationResult.unregisteredPhoneNumbers,
-        });
-        return;
-      }
+      // Separate registered and unregistered
+      const foundPhoneNumbers = new Set(registeredUsers.map((u) => u.phoneNumber));
+      const unregisteredPhoneNumbers = uniquePhoneNumbers.filter(
+        (phone) => !foundPhoneNumbers.has(phone)
+      );
 
-      const users = validationResult.users;
+      const users = registeredUsers as UserSelectType[];
 
       // Step 7: Filter out users who are already members (idempotent)
       const existingMemberIds = new Set(group.members.map((m: IGroupMember) => m.userID));
       const newUsers = users.filter((u: UserSelectType) => !existingMemberIds.has(u.userID));
 
-      // If no new users to add, return early with current group state
-      if (newUsers.length === 0) {
-        console.log('✅ Update members: No new members to add (all already members)', {
+      // Step 7b: Create PendingInvites for unregistered phone numbers
+      const newPendingInvites: PendingInviteInfo[] = [];
+      if (unregisteredPhoneNumbers.length > 0) {
+        const invitePromises = unregisteredPhoneNumbers.map(async (phoneNumber) => {
+          try {
+            const invite = await PendingInvite.findOneAndUpdate(
+              { groupID: group.groupID, phoneNumber },
+              {
+                groupID: group.groupID,
+                phoneNumber,
+                invitedBy: userId,
+                expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+              },
+              { upsert: true, new: true, setDefaultsOnInsert: true }
+            );
+            return {
+              phoneNumber: invite.phoneNumber,
+              invitedBy: invite.invitedBy,
+              createdAt: invite.createdAt.toISOString(),
+            };
+          } catch (error) {
+            console.error('❌ Failed to create pending invite:', {
+              timestamp: new Date().toISOString(),
+              groupID: group.groupID,
+              phoneNumber,
+              error: error instanceof Error ? error.message : 'Unknown error',
+            });
+            return null;
+          }
+        });
+
+        const inviteResults = await Promise.all(invitePromises);
+        newPendingInvites.push(
+          ...inviteResults.filter((invite): invite is PendingInviteInfo => invite !== null)
+        );
+      }
+
+      // If no new users to add, return early with current group state (but may have new pending invites)
+      if (newUsers.length === 0 && newPendingInvites.length === 0) {
+        console.log('✅ Update members: No new members or invites to add', {
           timestamp: new Date().toISOString(),
           userId,
           groupID,
         });
 
-        // Build response with current members (populated)
+        // Build response with current members and pending invites
         const allMemberIds = group.members.map((m: IGroupMember) => m.userID);
         const userMap = await populateMemberPhoneNumbers(allMemberIds);
+        const existingInvites = await PendingInvite.find({ groupID: group.groupID });
 
         const response: UpdateMembersSuccessResponse = {
           groupID: group.groupID,
@@ -755,6 +869,11 @@ router.put(
             userID: member.userID,
             phoneNumber: userMap.get(member.userID) || 'Unknown',
             joinedAt: member.joinedAt.toISOString(),
+          })),
+          pendingInvites: existingInvites.map((invite) => ({
+            phoneNumber: invite.phoneNumber,
+            invitedBy: invite.invitedBy,
+            createdAt: invite.createdAt.toISOString(),
           })),
           createdAt: group.createdAt.toISOString(),
           updatedAt: group.updatedAt.toISOString(),
@@ -781,12 +900,16 @@ router.put(
         userId,
         groupID: group.groupID,
         newMembersCount: newMembers.length,
+        newPendingInvitesCount: newPendingInvites.length,
         totalMembersCount: group.members.length,
       });
 
-      // Step 10: Build response with populated member details (all members)
+      // Step 10: Build response with populated member details and all pending invites
       const allMemberIds = group.members.map((m: IGroupMember) => m.userID);
       const userMap = await populateMemberPhoneNumbers(allMemberIds);
+
+      // Get all pending invites for this group (including newly created ones)
+      const allPendingInvites = await PendingInvite.find({ groupID: group.groupID });
 
       const response: UpdateMembersSuccessResponse = {
         groupID: group.groupID,
@@ -796,6 +919,11 @@ router.put(
           userID: member.userID,
           phoneNumber: userMap.get(member.userID) || 'Unknown',
           joinedAt: member.joinedAt.toISOString(),
+        })),
+        pendingInvites: allPendingInvites.map((invite) => ({
+          phoneNumber: invite.phoneNumber,
+          invitedBy: invite.invitedBy,
+          createdAt: invite.createdAt.toISOString(),
         })),
         createdAt: group.createdAt.toISOString(),
         updatedAt: group.updatedAt.toISOString(),
