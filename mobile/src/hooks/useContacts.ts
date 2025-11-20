@@ -9,7 +9,7 @@ import { useState, useCallback } from 'react';
 import { Alert, Linking, Platform } from 'react-native';
 import Contacts from 'react-native-contacts';
 import type { Contact } from '../types/Contact';
-import { getContactDisplayName, extractBestPhoneNumber } from '../utils/phoneUtils';
+import { getContactDisplayName } from '../utils/phoneUtils';
 
 interface UseContactsReturn {
   /** Whether contacts are currently loading */

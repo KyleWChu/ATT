@@ -17,7 +17,7 @@
  * - React Navigation
  */
 
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useRef } from 'react';
 import {
   View,
   StyleSheet,
@@ -26,7 +26,6 @@ import {
   Platform,
   Alert,
   TouchableOpacity,
-  FlatList,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
@@ -36,7 +35,6 @@ import {
   Chip,
   HelperText,
   Title,
-  IconButton,
   ActivityIndicator,
 } from 'react-native-paper';
 import { useNavigation } from '@react-navigation/native';
@@ -48,7 +46,6 @@ import type { Contact, SelectedContact } from '../../types/Contact';
 import {
   extractBestPhoneNumber,
   getContactDisplayName,
-  isValidE164,
 } from '../../utils/phoneUtils';
 
 type CreateGroupNavigationProp = StackNavigationProp<MainStackParamList, 'CreateGroup'>;
@@ -82,6 +79,11 @@ export default function CreateGroupScreen() {
   const [filteredContacts, setFilteredContacts] = useState<Contact[]>([]);
   const [showContactSuggestions, setShowContactSuggestions] = useState(false);
   const [contactsInitialized, setContactsInitialized] = useState(false);
+
+  // Refs for async operations
+  const phoneInputRef = useRef(phoneInput);
+  const isLoadingContactsRef = useRef(false);
+  phoneInputRef.current = phoneInput;
 
   // ─────────────────────────────────────────────────────────────────────────
   // VALIDATION
@@ -126,14 +128,17 @@ export default function CreateGroupScreen() {
     setValidationError(null);
 
     // Auto-load contacts on first typing (just-in-time)
-    if (text.trim().length >= 2 && !contactsInitialized && !contactsLoading) {
+    if (text.trim().length >= 2 && !contactsInitialized && !isLoadingContactsRef.current) {
+      isLoadingContactsRef.current = true;
       const contacts = await requestAndFetch();
+      isLoadingContactsRef.current = false;
       setAllContacts(contacts);
       setContactsInitialized(true);
 
-      // Filter immediately with loaded contacts
-      if (contacts.length > 0) {
-        const matches = searchContacts(contacts, text);
+      // Filter with current input value (may have changed during async load)
+      const currentInput = phoneInputRef.current;
+      if (contacts.length > 0 && currentInput.trim().length >= 2) {
+        const matches = searchContacts(contacts, currentInput);
         setFilteredContacts(matches.slice(0, 5));
         setShowContactSuggestions(matches.length > 0);
       }
@@ -149,7 +154,7 @@ export default function CreateGroupScreen() {
       setFilteredContacts([]);
       setShowContactSuggestions(false);
     }
-  }, [allContacts, searchContacts, contactsInitialized, contactsLoading, requestAndFetch]);
+  }, [allContacts, searchContacts, contactsInitialized, requestAndFetch]);
 
   /**
    * Handle contacts button press - request permission and load contacts
