@@ -17,7 +17,7 @@
  * - React Navigation
  */
 
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useRef, useEffect } from 'react';
 import {
   View,
   StyleSheet,
@@ -26,6 +26,7 @@ import {
   Platform,
   Alert,
   Linking,
+  TouchableOpacity,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
@@ -35,11 +36,19 @@ import {
   Chip,
   HelperText,
   Title,
+  ActivityIndicator,
 } from 'react-native-paper';
 import { useNavigation } from '@react-navigation/native';
 import { StackNavigationProp } from '@react-navigation/stack';
 import { useGroupStore } from '../../stores/groupStore';
+import { useContacts } from '../../hooks/useContacts';
 import type { MainStackParamList } from '../../navigation/AppNavigator';
+import type { Contact, SelectedContact } from '../../types/Contact';
+import {
+  extractBestPhoneNumber,
+  getContactDisplayName,
+  isValidE164,
+} from '../../utils/phoneUtils';
 
 type CreateGroupNavigationProp = StackNavigationProp<MainStackParamList, 'CreateGroup'>;
 
@@ -59,11 +68,34 @@ export default function CreateGroupScreen() {
   // ─────────────────────────────────────────────────────────────────────────
 
   const { createGroup, isLoading, error, clearError } = useGroupStore();
+  const { requestAndFetch, searchContacts, isLoading: contactsLoading } = useContacts();
 
   const [groupName, setGroupName] = useState('');
   const [phoneInput, setPhoneInput] = useState('');
   const [memberPhones, setMemberPhones] = useState<string[]>([]);
+  const [selectedContacts, setSelectedContacts] = useState<SelectedContact[]>([]);
   const [validationError, setValidationError] = useState<string | null>(null);
+
+  // Contacts state
+  const [allContacts, setAllContacts] = useState<Contact[]>([]);
+  const [filteredContacts, setFilteredContacts] = useState<Contact[]>([]);
+  const [showContactSuggestions, setShowContactSuggestions] = useState(false);
+  const [contactsInitialized, setContactsInitialized] = useState(false);
+
+  // Refs for async operations
+  const phoneInputRef = useRef(phoneInput);
+  const isLoadingContactsRef = useRef(false);
+  const blurTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  phoneInputRef.current = phoneInput;
+
+  // Cleanup timeout on unmount
+  useEffect(() => {
+    return () => {
+      if (blurTimeoutRef.current) {
+        clearTimeout(blurTimeoutRef.current);
+      }
+    };
+  }, []);
 
   // ─────────────────────────────────────────────────────────────────────────
   // VALIDATION
@@ -101,12 +133,111 @@ export default function CreateGroupScreen() {
   }, [clearError]);
 
   /**
-   * Handle phone input change
+   * Handle phone input change - also triggers contact search
    */
-  const handlePhoneInputChange = useCallback((text: string) => {
+  const handlePhoneInputChange = useCallback(async (text: string) => {
     setPhoneInput(text);
     setValidationError(null);
-  }, []);
+
+    // Auto-load contacts on first typing (just-in-time)
+    if (text.trim().length >= 2 && !contactsInitialized && !isLoadingContactsRef.current) {
+      isLoadingContactsRef.current = true;
+      const contacts = await requestAndFetch();
+      isLoadingContactsRef.current = false;
+      setAllContacts(contacts);
+      setContactsInitialized(true);
+
+      // Filter with current input value (may have changed during async load)
+      const currentInput = phoneInputRef.current;
+      if (contacts.length > 0 && currentInput.trim().length >= 2) {
+        const matches = searchContacts(contacts, currentInput);
+        setFilteredContacts(matches.slice(0, 5));
+        setShowContactSuggestions(matches.length > 0);
+      }
+      return;
+    }
+
+    // Filter contacts as user types
+    if (text.trim().length >= 2 && allContacts.length > 0) {
+      const matches = searchContacts(allContacts, text);
+      setFilteredContacts(matches.slice(0, 5)); // Limit to 5 suggestions
+      setShowContactSuggestions(matches.length > 0);
+    } else {
+      setFilteredContacts([]);
+      setShowContactSuggestions(false);
+    }
+  }, [allContacts, searchContacts, contactsInitialized, requestAndFetch]);
+
+  /**
+   * Handle contacts button press - request permission and load contacts
+   */
+  const handleContactsButtonPress = useCallback(async () => {
+    if (contactsInitialized || isLoadingContactsRef.current) {
+      // Already loaded or loading
+      return;
+    }
+
+    isLoadingContactsRef.current = true;
+    const contacts = await requestAndFetch();
+    isLoadingContactsRef.current = false;
+    setAllContacts(contacts);
+    setContactsInitialized(true);
+
+    if (contacts.length === 0) {
+      Alert.alert(
+        'No Contacts',
+        'No contacts with phone numbers were found.'
+      );
+    } else {
+      console.log(`[CreateGroupScreen] Loaded ${contacts.length} contacts`);
+    }
+  }, [contactsInitialized, requestAndFetch]);
+
+  /**
+   * Handle contact selection from typeahead
+   */
+  const handleSelectContact = useCallback((contact: Contact) => {
+    const phoneNumber = extractBestPhoneNumber(contact);
+    if (!phoneNumber) {
+      Alert.alert('No Phone Number', 'This contact has no phone number.');
+      return;
+    }
+
+    // Validate phone number format after normalization
+    if (!isValidE164(phoneNumber)) {
+      const displayName = getContactDisplayName(contact);
+      Alert.alert(
+        'Invalid Phone Number',
+        `The phone number for ${displayName} could not be converted to a valid format. Please add them manually using their full phone number with country code (e.g., +1234567890).`
+      );
+      setShowContactSuggestions(false);
+      setPhoneInput('');
+      return;
+    }
+
+    // Check if already added
+    if (memberPhones.includes(phoneNumber)) {
+      setValidationError('This contact is already added');
+      setShowContactSuggestions(false);
+      setPhoneInput('');
+      return;
+    }
+
+    // Add to selected contacts for display name tracking
+    const displayName = getContactDisplayName(contact);
+    setSelectedContacts([
+      ...selectedContacts,
+      { recordID: contact.recordID, displayName, phoneNumber },
+    ]);
+
+    // Add phone to members list
+    setMemberPhones([...memberPhones, phoneNumber]);
+    setPhoneInput('');
+    setShowContactSuggestions(false);
+    setValidationError(null);
+
+    console.log('[CreateGroupScreen] Added contact:', displayName, phoneNumber);
+  }, [memberPhones, selectedContacts]);
 
   /**
    * Handle "Add" button press - Add phone to member list
@@ -139,8 +270,17 @@ export default function CreateGroupScreen() {
    */
   const handleRemovePhone = useCallback((phoneToRemove: string) => {
     setMemberPhones(memberPhones.filter((phone) => phone !== phoneToRemove));
+    setSelectedContacts(selectedContacts.filter((c) => c.phoneNumber !== phoneToRemove));
     console.log('[CreateGroupScreen] Removed phone:', phoneToRemove);
-  }, [memberPhones]);
+  }, [memberPhones, selectedContacts]);
+
+  /**
+   * Get display label for a phone number (contact name or phone)
+   */
+  const getChipLabel = useCallback((phone: string): string => {
+    const contact = selectedContacts.find((c) => c.phoneNumber === phone);
+    return contact ? contact.displayName : phone;
+  }, [selectedContacts]);
 
   /**
    * Open native SMS composer with invite message
@@ -292,22 +432,69 @@ export default function CreateGroupScreen() {
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Add Members</Text>
 
-          {/* Phone Input with Add Button */}
+          {/* Phone Input with Contacts Button and Add Button */}
           <View style={styles.phoneInputRow}>
-            <TextInput
-              label="Phone Number"
-              placeholder="+1234567890"
-              value={phoneInput}
-              onChangeText={handlePhoneInputChange}
-              keyboardType="phone-pad"
-              autoCapitalize="none"
-              autoComplete="tel"
-              mode="outlined"
-              disabled={isLoading}
-              error={hasPhoneInputError}
-              style={styles.phoneInput}
-              left={<TextInput.Icon icon="phone" />}
-            />
+            <View style={styles.phoneInputWrapper}>
+              <TextInput
+                label="Name or Phone"
+                placeholder="Search contacts or +1234567890"
+                value={phoneInput}
+                onChangeText={handlePhoneInputChange}
+                onBlur={() => {
+                  // Delay to allow tap on suggestion to register
+                  blurTimeoutRef.current = setTimeout(() => setShowContactSuggestions(false), 150);
+                }}
+                keyboardType="default"
+                autoCapitalize="none"
+                autoComplete="tel"
+                mode="outlined"
+                disabled={isLoading}
+                error={hasPhoneInputError}
+                style={styles.phoneInput}
+                left={<TextInput.Icon icon="phone" />}
+                right={
+                  <TextInput.Icon
+                    icon="account-box"
+                    onPress={handleContactsButtonPress}
+                    disabled={contactsLoading}
+                  />
+                }
+              />
+
+              {/* Contact Suggestions Dropdown */}
+              {showContactSuggestions && filteredContacts.length > 0 && (
+                <View style={styles.suggestionsContainer}>
+                  {filteredContacts.map((contact) => {
+                    const phone = extractBestPhoneNumber(contact);
+                    return (
+                      <TouchableOpacity
+                        key={contact.recordID}
+                        style={styles.suggestionItem}
+                        onPress={() => handleSelectContact(contact)}
+                      >
+                        <Text style={styles.suggestionName}>
+                          {getContactDisplayName(contact)}
+                        </Text>
+                        {phone && (
+                          <Text style={styles.suggestionPhone}>
+                            {phone}
+                          </Text>
+                        )}
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              )}
+
+              {/* Loading indicator for contacts */}
+              {contactsLoading && (
+                <View style={styles.contactsLoadingContainer}>
+                  <ActivityIndicator size="small" />
+                  <Text style={styles.contactsLoadingText}>Loading contacts...</Text>
+                </View>
+              )}
+            </View>
+
             <Button
               mode="contained"
               onPress={handleAddPhone}
@@ -318,6 +505,11 @@ export default function CreateGroupScreen() {
               Add
             </Button>
           </View>
+
+          {/* Hint text */}
+          <Text style={styles.hintText}>
+            Type a name to search contacts, or enter a phone number directly
+          </Text>
 
           {/* Phone Validation Error */}
           {hasPhoneInputError && (
@@ -333,16 +525,21 @@ export default function CreateGroupScreen() {
                 Members ({memberPhones.length}):
               </Text>
               <View style={styles.chipsWrapper}>
-                {memberPhones.map((phone) => (
-                  <Chip
-                    key={phone}
-                    onClose={() => handleRemovePhone(phone)}
-                    style={styles.chip}
-                    textStyle={styles.chipText}
-                  >
-                    {phone}
-                  </Chip>
-                ))}
+                {memberPhones.map((phone) => {
+                  const label = getChipLabel(phone);
+                  const isContact = label !== phone;
+                  return (
+                    <Chip
+                      key={phone}
+                      onClose={() => handleRemovePhone(phone)}
+                      style={[styles.chip, isContact && styles.contactChip]}
+                      textStyle={isContact ? styles.contactChipText : styles.chipText}
+                      icon={isContact ? 'account' : undefined}
+                    >
+                      {label}
+                    </Chip>
+                  );
+                })}
               </View>
             </View>
           )}
@@ -444,6 +641,10 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     gap: 8,
   },
+  phoneInputWrapper: {
+    flex: 1,
+    position: 'relative',
+  },
   phoneInput: {
     flex: 1,
     marginBottom: 4,
@@ -453,6 +654,57 @@ const styles = StyleSheet.create({
   },
   addButtonContent: {
     height: 48,
+  },
+  hintText: {
+    fontSize: 12,
+    color: '#666',
+    marginTop: 4,
+    marginBottom: 8,
+  },
+
+  // ───────────────────────────────────────────────────────────────────────
+  // CONTACT SUGGESTIONS
+  // ───────────────────────────────────────────────────────────────────────
+
+  suggestionsContainer: {
+    position: 'absolute',
+    top: 56,
+    left: 0,
+    right: 0,
+    backgroundColor: '#fff',
+    borderRadius: 8,
+    elevation: 4,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 4,
+    zIndex: 1000,
+    maxHeight: 250,
+  },
+  suggestionItem: {
+    padding: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f0f0f0',
+  },
+  suggestionName: {
+    fontSize: 15,
+    fontWeight: '500',
+    color: '#333',
+  },
+  suggestionPhone: {
+    fontSize: 13,
+    color: '#666',
+    marginTop: 2,
+  },
+  contactsLoadingContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 12,
+    gap: 8,
+  },
+  contactsLoadingText: {
+    fontSize: 13,
+    color: '#666',
   },
 
   // ───────────────────────────────────────────────────────────────────────
@@ -480,6 +732,12 @@ const styles = StyleSheet.create({
   chipText: {
     fontSize: 13,
     fontFamily: 'monospace',
+  },
+  contactChip: {
+    backgroundColor: '#e8f5e9',
+  },
+  contactChipText: {
+    fontSize: 13,
   },
 
   // ───────────────────────────────────────────────────────────────────────
