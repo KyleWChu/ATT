@@ -148,20 +148,27 @@ function RootNavigator() {
 }
 
 // Deep linking configuration
+// Note: /invite links work as follows:
+// - Unauthenticated users land on Login, then auto-join group after signup
+// - Authenticated users land on GroupList, group was already auto-joined during auth
 const linking: LinkingOptions<RootStackParamList> = {
   prefixes: ['afterthetone://', 'https://afterthetone.app'],
   config: {
     screens: {
       Auth: {
         screens: {
-          Login: 'login',
+          // /invite for unauthenticated users goes to Login
+          // After auth, they're auto-joined to the invited group
+          Login: {
+            path: 'login',
+            exact: true,
+          },
           PhoneVerification: 'verify',
         },
       },
       Main: {
         screens: {
           PlayAll: 'groups/:groupId/play-all',
-          // Future deep links will be added here
           GroupList: 'groups',
           CreateGroup: 'groups/create',
           GroupChat: 'groups/:groupId',
