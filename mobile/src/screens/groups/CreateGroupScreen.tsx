@@ -121,9 +121,24 @@ export default function CreateGroupScreen() {
   /**
    * Handle phone input change - also triggers contact search
    */
-  const handlePhoneInputChange = useCallback((text: string) => {
+  const handlePhoneInputChange = useCallback(async (text: string) => {
     setPhoneInput(text);
     setValidationError(null);
+
+    // Auto-load contacts on first typing (just-in-time)
+    if (text.trim().length >= 2 && !contactsInitialized && !contactsLoading) {
+      const contacts = await requestAndFetch();
+      setAllContacts(contacts);
+      setContactsInitialized(true);
+
+      // Filter immediately with loaded contacts
+      if (contacts.length > 0) {
+        const matches = searchContacts(contacts, text);
+        setFilteredContacts(matches.slice(0, 5));
+        setShowContactSuggestions(matches.length > 0);
+      }
+      return;
+    }
 
     // Filter contacts as user types
     if (text.trim().length >= 2 && allContacts.length > 0) {
@@ -134,7 +149,7 @@ export default function CreateGroupScreen() {
       setFilteredContacts([]);
       setShowContactSuggestions(false);
     }
-  }, [allContacts, searchContacts]);
+  }, [allContacts, searchContacts, contactsInitialized, contactsLoading, requestAndFetch]);
 
   /**
    * Handle contacts button press - request permission and load contacts
@@ -399,16 +414,9 @@ export default function CreateGroupScreen() {
           </View>
 
           {/* Hint text */}
-          {contactsInitialized && (
-            <Text style={styles.hintText}>
-              Type a name to search contacts, or enter a phone number directly
-            </Text>
-          )}
-          {!contactsInitialized && (
-            <Text style={styles.hintText}>
-              Tap the contact icon to enable contact search
-            </Text>
-          )}
+          <Text style={styles.hintText}>
+            Type a name to search contacts, or enter a phone number directly
+          </Text>
 
           {/* Phone Validation Error */}
           {hasPhoneInputError && (
