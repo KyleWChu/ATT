@@ -187,9 +187,14 @@ export default function RecordingScreen() {
           setRecordingDurationFormatted(progress.currentPositionFormatted);
 
           // Update waveform data (amplitude visualization)
+          // currentMetering is in dB (typically -160 to 0), normalize to 0-1
           if (progress.currentMetering !== undefined) {
             setWaveformData((prev) => {
-              const newData = [...prev, Math.abs(progress.currentMetering || 0)];
+              // Convert dB to linear scale (0-1)
+              // -160 dB = silence, 0 dB = max
+              const db = progress.currentMetering || -160;
+              const normalized = Math.max(0, Math.min(1, (db + 60) / 60)); // Map -60dB to 0dB -> 0 to 1
+              const newData = [...prev, normalized];
               // Keep only last N bars
               return newData.slice(-maxWaveformBars);
             });
@@ -503,22 +508,25 @@ export default function RecordingScreen() {
               )}
             </View>
 
-            {/* Waveform Visualization */}
+            {/* Waveform Visualization - Apple Voice Memo style */}
             <View style={styles.waveformContainer}>
               {state === 'recording' && waveformData.length > 0 ? (
                 <View style={styles.waveform}>
-                  {waveformData.map((amplitude, index) => (
-                    <View
-                      key={index}
-                      style={[
-                        styles.waveformBar,
-                        {
-                          height: Math.max(4, amplitude * 60), // Min 4px, max 60px
-                          opacity: 0.3 + amplitude * 0.7, // Fade effect
-                        },
-                      ]}
-                    />
-                  ))}
+                  {waveformData.map((amplitude, index) => {
+                    // Height grows from center, min 4px, max 40px
+                    const barHeight = Math.max(4, amplitude * 36 + 4);
+                    return (
+                      <View
+                        key={index}
+                        style={[
+                          styles.waveformBar,
+                          {
+                            height: barHeight,
+                          },
+                        ]}
+                      />
+                    );
+                  })}
                 </View>
               ) : state === 'stopped' || state === 'previewing' ? (
                 <View style={styles.waveformPlaceholder}>
@@ -687,23 +695,25 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   waveformContainer: {
-    flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    minHeight: 200,
-    marginVertical: 24,
+    height: 80,
+    marginVertical: 16,
+    backgroundColor: '#f8f8f8',
+    borderRadius: 12,
+    paddingHorizontal: 12,
   },
   waveform: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    height: 80,
+    height: 50,
     gap: 2,
   },
   waveformBar: {
     width: 3,
-    backgroundColor: '#1976d2',
-    borderRadius: 2,
+    backgroundColor: '#FF3B30', // Apple red color
+    borderRadius: 1.5,
   },
   waveformPlaceholder: {
     alignItems: 'center',
