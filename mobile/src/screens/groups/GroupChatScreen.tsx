@@ -32,6 +32,7 @@ import {
   FAB,
   Divider,
   Banner,
+  ActivityIndicator,
 } from 'react-native-paper';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { StackNavigationProp } from '@react-navigation/stack';
@@ -229,6 +230,22 @@ export default function GroupChatScreen() {
               <Text style={styles.durationIcon}>🎤</Text>
               <Text style={styles.durationText}>{durationText}</Text>
             </View>
+
+            {/* Transcript Display */}
+            {message.transcript && message.transcript.status === 'completed' && (
+              <View style={styles.transcriptPreview}>
+                <Text style={styles.transcriptPreviewText} numberOfLines={2}>
+                  {message.transcript.text}
+                </Text>
+              </View>
+            )}
+
+            {message.transcript && message.transcript.status === 'pending' && (
+              <View style={styles.transcriptPreviewPending}>
+                <ActivityIndicator size="small" color="#999" />
+                <Text style={styles.transcriptPendingText}>Transcribing...</Text>
+              </View>
+            )}
           </View>
         </TouchableOpacity>
         <Divider />
@@ -487,6 +504,32 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#666',
     fontFamily: 'monospace',
+  },
+  transcriptPreview: {
+    marginTop: 8,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#f0f0f0',
+  },
+  transcriptPreviewText: {
+    fontSize: 14,
+    color: '#444',
+    lineHeight: 20,
+    fontStyle: 'italic',
+  },
+  transcriptPreviewPending: {
+    marginTop: 8,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#f0f0f0',
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  transcriptPendingText: {
+    fontSize: 12,
+    color: '#999',
+    marginLeft: 8,
+    fontStyle: 'italic',
   },
 
   // ───────────────────────────────────────────────────────────────────────

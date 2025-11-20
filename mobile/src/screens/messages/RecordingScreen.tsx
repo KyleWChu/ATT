@@ -49,6 +49,7 @@ import { useRoute, useNavigation, RouteProp } from '@react-navigation/native';
 import { StackNavigationProp } from '@react-navigation/stack';
 import { audioRecorder, RecordingProgress, PlaybackProgress } from '../../services/audioRecorder';
 import { api } from '../../services/api';
+import Voice from '@react-native-voice/voice';
 
 // ═════════════════════════════════════════════════════════════════════════════
 // TYPE DEFINITIONS
@@ -96,6 +97,10 @@ export default function RecordingScreen() {
   const [waveformData, setWaveformData] = useState<number[]>([]);
   const maxWaveformBars = 50; // Display last 50 amplitude readings
 
+  // Speech recognition state for live transcription
+  const [transcript, setTranscript] = useState<string>('');
+  const [isTranscribing, setIsTranscribing] = useState(false);
+
   // Animation for modal slide
   const slideAnim = useRef(new Animated.Value(Dimensions.get('window').height)).current;
 
@@ -113,12 +118,45 @@ export default function RecordingScreen() {
     }).start();
   }, []);
 
-  // Auto-start recording on mount (optional - can be manual)
+  // Auto-start recording on mount with speech recognition
   useEffect(() => {
+    // Setup Voice listeners for live transcription
+    Voice.onSpeechStart = () => {
+      console.log('[RecordingScreen] Speech recognition started');
+      setIsTranscribing(true);
+    };
+
+    Voice.onSpeechResults = (event: any) => {
+      // iOS returns array of possible transcriptions, take the most confident one
+      const transcribedText = event.value?.[0] || '';
+      console.log('[RecordingScreen] Final transcript:', transcribedText);
+      setTranscript(transcribedText);
+    };
+
+    Voice.onSpeechPartialResults = (event: any) => {
+      // Partial results show transcript updating in real-time (iOS)
+      const partialText = event.value?.[0] || '';
+      setTranscript(partialText);
+    };
+
+    Voice.onSpeechError = (error: any) => {
+      console.error('[RecordingScreen] Speech recognition error:', error);
+      setIsTranscribing(false);
+    };
+
+    Voice.onSpeechEnd = () => {
+      console.log('[RecordingScreen] Speech recognition ended');
+      setIsTranscribing(false);
+    };
+
+    // Auto-start recording
     handleStartRecording();
 
     // Cleanup on unmount
     return () => {
+      // Clean up Voice listeners
+      Voice.destroy().then(Voice.removeAllListeners);
+
       if (audioRecorder.getIsRecording()) {
         audioRecorder.cancelRecording();
       }
@@ -139,6 +177,7 @@ export default function RecordingScreen() {
     try {
       setError(null);
       setWaveformData([]);
+      setTranscript(''); // Clear previous transcript
       setState('recording');
 
       await audioRecorder.startRecording(
@@ -165,6 +204,15 @@ export default function RecordingScreen() {
           );
         }
       );
+
+      // Start speech recognition simultaneously for live transcription
+      try {
+        await Voice.start('en-US'); // Change locale as needed
+        console.log('[RecordingScreen] Speech recognition started');
+      } catch (voiceError) {
+        console.error('[RecordingScreen] Failed to start speech recognition:', voiceError);
+        // Don't fail the recording if speech recognition fails
+      }
 
       console.log('[RecordingScreen] Recording started');
     } catch (error: any) {
@@ -195,12 +243,22 @@ export default function RecordingScreen() {
 
       const result = await audioRecorder.stopRecording();
 
+      // Stop speech recognition
+      try {
+        await Voice.stop();
+        console.log('[RecordingScreen] Speech recognition stopped');
+      } catch (voiceError) {
+        console.error('[RecordingScreen] Failed to stop speech recognition:', voiceError);
+      }
+
       setRecordingUri(result.uri);
       setRecordingDuration(result.duration);
       setRecordingDurationFormatted(result.durationFormatted);
       setState('stopped');
+      setIsTranscribing(false);
 
       console.log('[RecordingScreen] Recording stopped:', result);
+      console.log('[RecordingScreen] Final transcript:', transcript);
     } catch (error: any) {
       console.error('[RecordingScreen] Failed to stop recording:', error);
       setError(error.message || 'Failed to stop recording');
@@ -352,15 +410,26 @@ export default function RecordingScreen() {
       setUploadProgress(0.7); // 70% - uploaded to S3
 
       // ─────────────────────────────────────────────────────────────────────
-      // STEP 3: Create message record
+      // STEP 3: Create message record with transcript
       // ─────────────────────────────────────────────────────────────────────
 
       console.log('[RecordingScreen] Creating message record...');
-      await api.messages.createMessage(groupId, messageID, durationSeconds);
+      console.log('[RecordingScreen] Transcript to send:', transcript);
+
+      // Include transcript if available
+      const transcriptData = transcript
+        ? {
+            text: transcript,
+            status: 'completed' as const,
+            processedAt: new Date().toISOString(),
+          }
+        : null;
+
+      await api.messages.createMessage(groupId, messageID, durationSeconds, transcriptData);
 
       setUploadProgress(1.0); // 100% - complete
 
-      console.log('[RecordingScreen] Upload successful, message created');
+      console.log('[RecordingScreen] Upload successful, message created with transcript');
 
       // ─────────────────────────────────────────────────────────────────────
       // STEP 4: Navigate back to group chat
@@ -464,6 +533,25 @@ export default function RecordingScreen() {
                 </View>
               )}
             </View>
+
+            {/* Live Transcript Display */}
+            {state === 'recording' && transcript && (
+              <View style={styles.transcriptContainer}>
+                <Text style={styles.transcriptLabel}>Live Transcript:</Text>
+                <Text style={styles.transcriptText}>{transcript}</Text>
+                {isTranscribing && (
+                  <ActivityIndicator size="small" color="#1976d2" style={styles.transcriptIndicator} />
+                )}
+              </View>
+            )}
+
+            {/* Final Transcript Display */}
+            {(state === 'stopped' || state === 'previewing') && transcript && (
+              <View style={styles.transcriptContainer}>
+                <Text style={styles.transcriptLabel}>Transcript:</Text>
+                <Text style={styles.transcriptText}>{transcript}</Text>
+              </View>
+            )}
 
             {/* Upload Progress */}
             {state === 'uploading' && (
@@ -625,6 +713,31 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#666',
     marginTop: 8,
+  },
+  transcriptContainer: {
+    backgroundColor: '#f5f5f5',
+    padding: 16,
+    borderRadius: 12,
+    marginVertical: 16,
+    borderLeftWidth: 4,
+    borderLeftColor: '#1976d2',
+  },
+  transcriptLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#666',
+    marginBottom: 8,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  transcriptText: {
+    fontSize: 16,
+    color: '#000',
+    lineHeight: 24,
+  },
+  transcriptIndicator: {
+    marginTop: 8,
+    alignSelf: 'flex-start',
   },
   uploadProgressContainer: {
     marginVertical: 16,
