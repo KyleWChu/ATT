@@ -39,6 +39,7 @@ import {
   Paragraph,
   IconButton,
   ProgressBar,
+  Menu,
 } from 'react-native-paper';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { StackNavigationProp } from '@react-navigation/stack';
@@ -124,6 +125,7 @@ export default function PlayAllScreen() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isEmpty, setIsEmpty] = useState(false);
+  const [speedMenuVisible, setSpeedMenuVisible] = useState(false);
 
   // Audio store state
   const {
@@ -262,12 +264,9 @@ export default function PlayAllScreen() {
     navigation.goBack();
   };
 
-  const handleSpeedChange = async () => {
-    // Cycle to next speed
-    const currentIndex = PLAYBACK_SPEEDS.indexOf(playbackRate);
-    const nextIndex = (currentIndex + 1) % PLAYBACK_SPEEDS.length;
-    const nextRate = PLAYBACK_SPEEDS[nextIndex];
-    await setPlaybackRate(nextRate);
+  const handleSpeedSelect = async (rate: number) => {
+    setSpeedMenuVisible(false);
+    await setPlaybackRate(rate);
   };
 
   // Format playback rate for display
@@ -413,16 +412,32 @@ export default function PlayAllScreen() {
 
         {/* Playback Controls */}
         <View style={styles.controls}>
-          {/* Speed Button */}
-          <Button
-            mode="outlined"
-            onPress={handleSpeedChange}
-            style={styles.speedButton}
-            labelStyle={styles.speedButtonLabel}
-            compact
+          {/* Speed Menu */}
+          <Menu
+            visible={speedMenuVisible}
+            onDismiss={() => setSpeedMenuVisible(false)}
+            anchor={
+              <Button
+                mode="outlined"
+                onPress={() => setSpeedMenuVisible(true)}
+                style={styles.speedButton}
+                labelStyle={styles.speedButtonLabel}
+                compact
+              >
+                {formatRate(playbackRate)}
+              </Button>
+            }
+            anchorPosition="top"
           >
-            {formatRate(playbackRate)}
-          </Button>
+            {PLAYBACK_SPEEDS.map((speed) => (
+              <Menu.Item
+                key={speed}
+                onPress={() => handleSpeedSelect(speed)}
+                title={formatRate(speed)}
+                titleStyle={speed === playbackRate ? styles.selectedSpeed : undefined}
+              />
+            ))}
+          </Menu>
 
           {/* Play/Pause Button (Large, Center) */}
           <IconButton
@@ -614,6 +629,10 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
     marginHorizontal: 4,
+  },
+  selectedSpeed: {
+    fontWeight: 'bold',
+    color: '#6200ee',
   },
 
   // Close Button
