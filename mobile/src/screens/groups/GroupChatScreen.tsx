@@ -24,6 +24,7 @@ import {
   FlatList,
   RefreshControl,
   TouchableOpacity,
+  ScrollView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
@@ -33,11 +34,15 @@ import {
   Divider,
   Banner,
   ActivityIndicator,
+  IconButton,
+  ProgressBar,
 } from 'react-native-paper';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { StackNavigationProp } from '@react-navigation/stack';
 import { RouteProp } from '@react-navigation/native';
+import { useProgress } from 'react-native-track-player';
 import { useGroupStore } from '../../stores/groupStore';
+import { useAudioStore } from '../../stores/audioStore';
 import { api } from '../../services/api';
 import { VoiceMessage } from '../../types';
 import type { MainStackParamList } from '../../navigation/AppNavigator';
@@ -63,12 +68,27 @@ export default function GroupChatScreen() {
   // ─────────────────────────────────────────────────────────────────────────
 
   const { currentGroup } = useGroupStore();
+  const {
+    isPlaying,
+    currentTrackIndex,
+    messages: audioMessages,
+    play,
+    pause,
+    stop,
+  } = useAudioStore();
+  const progress = useProgress();
 
   const [messages, setMessages] = useState<VoiceMessage[]>([]);
   const [unheardCount, setUnheardCount] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [expandedTranscripts, setExpandedTranscripts] = useState<Set<string>>(new Set());
+  const [miniPlayerExpanded, setMiniPlayerExpanded] = useState(false);
+
+  // Get current message being played
+  const currentPlayingMessage = currentTrackIndex !== null && audioMessages[currentTrackIndex]
+    ? audioMessages[currentTrackIndex]
+    : null;
 
   // ─────────────────────────────────────────────────────────────────────────
   // EFFECTS
@@ -206,6 +226,41 @@ export default function GroupChatScreen() {
       return newSet;
     });
   }, []);
+
+  /**
+   * Handle play/pause in mini player
+   */
+  const handleMiniPlayerPlayPause = useCallback(async () => {
+    if (isPlaying) {
+      await pause();
+    } else {
+      await play();
+    }
+  }, [isPlaying, pause, play]);
+
+  /**
+   * Handle close mini player
+   */
+  const handleCloseMiniPlayer = useCallback(async () => {
+    await stop();
+    setMiniPlayerExpanded(false);
+  }, [stop]);
+
+  /**
+   * Toggle mini player expansion
+   */
+  const handleToggleMiniPlayerExpand = useCallback(() => {
+    setMiniPlayerExpanded(prev => !prev);
+  }, []);
+
+  /**
+   * Format duration in seconds to MM:SS
+   */
+  const formatDuration = (seconds: number): string => {
+    const mins = Math.floor(seconds / 60);
+    const secs = Math.floor(seconds % 60);
+    return `${mins}:${secs.toString().padStart(2, '0')}`;
+  };
 
   // ─────────────────────────────────────────────────────────────────────────
   // RENDER HELPERS
@@ -386,9 +441,81 @@ export default function GroupChatScreen() {
       <FAB
         icon="microphone"
         label="Record"
-        style={styles.fab}
+        style={[styles.fab, currentPlayingMessage && styles.fabWithMiniPlayer]}
         onPress={handleRecord}
       />
+
+      {/* Mini Player */}
+      {currentPlayingMessage && (
+        <View style={[styles.miniPlayer, miniPlayerExpanded && styles.miniPlayerExpanded]}>
+          {/* Collapsed View */}
+          <TouchableOpacity
+            style={styles.miniPlayerHeader}
+            onPress={handleToggleMiniPlayerExpand}
+            activeOpacity={0.9}
+          >
+            <View style={styles.miniPlayerInfo}>
+              <Text style={styles.miniPlayerSender} numberOfLines={1}>
+                {currentPlayingMessage.senderPhoneNumber}
+              </Text>
+              <Text style={styles.miniPlayerTime}>
+                {formatDuration(progress.position)} / {formatDuration(progress.duration)}
+              </Text>
+            </View>
+            <View style={styles.miniPlayerControls}>
+              <IconButton
+                icon={isPlaying ? 'pause' : 'play'}
+                size={28}
+                iconColor="#6200ee"
+                onPress={handleMiniPlayerPlayPause}
+              />
+              <IconButton
+                icon="close"
+                size={24}
+                iconColor="#666"
+                onPress={handleCloseMiniPlayer}
+              />
+            </View>
+          </TouchableOpacity>
+
+          {/* Progress Bar */}
+          <ProgressBar
+            progress={progress.duration > 0 ? progress.position / progress.duration : 0}
+            color="#6200ee"
+            style={styles.miniPlayerProgress}
+          />
+
+          {/* Expanded View - Transcript */}
+          {miniPlayerExpanded && currentPlayingMessage.transcript && (
+            <View style={styles.miniPlayerTranscriptContainer}>
+              {currentPlayingMessage.transcript.status === 'completed' ? (
+                <ScrollView style={styles.miniPlayerTranscriptScroll} nestedScrollEnabled>
+                  <Text style={styles.miniPlayerTranscriptText}>
+                    {currentPlayingMessage.transcript.text}
+                  </Text>
+                </ScrollView>
+              ) : currentPlayingMessage.transcript.status === 'pending' ? (
+                <View style={styles.miniPlayerTranscriptPending}>
+                  <ActivityIndicator size="small" color="#999" />
+                  <Text style={styles.miniPlayerTranscriptPendingText}>Transcribing...</Text>
+                </View>
+              ) : null}
+            </View>
+          )}
+
+          {/* Expand/Collapse indicator */}
+          {currentPlayingMessage.transcript && currentPlayingMessage.transcript.status === 'completed' && (
+            <TouchableOpacity
+              style={styles.miniPlayerExpandToggle}
+              onPress={handleToggleMiniPlayerExpand}
+            >
+              <Text style={styles.miniPlayerExpandText}>
+                {miniPlayerExpanded ? 'Hide transcript' : 'Show transcript'}
+              </Text>
+            </TouchableOpacity>
+          )}
+        </View>
+      )}
     </SafeAreaView>
   );
 }
@@ -607,5 +734,95 @@ const styles = StyleSheet.create({
     right: 16,
     bottom: 16,
     backgroundColor: '#c62828',
+  },
+  fabWithMiniPlayer: {
+    bottom: 100,
+  },
+
+  // ───────────────────────────────────────────────────────────────────────
+  // MINI PLAYER
+  // ───────────────────────────────────────────────────────────────────────
+
+  miniPlayer: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    backgroundColor: '#ffffff',
+    borderTopWidth: 1,
+    borderTopColor: '#e0e0e0',
+    elevation: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: -2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+  },
+  miniPlayerExpanded: {
+    maxHeight: 300,
+  },
+  miniPlayerHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+  },
+  miniPlayerInfo: {
+    flex: 1,
+    marginRight: 8,
+  },
+  miniPlayerSender: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#000',
+  },
+  miniPlayerTime: {
+    fontSize: 12,
+    color: '#666',
+    marginTop: 2,
+  },
+  miniPlayerControls: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  miniPlayerProgress: {
+    height: 3,
+    backgroundColor: '#e0e0e0',
+  },
+  miniPlayerTranscriptContainer: {
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderTopWidth: 1,
+    borderTopColor: '#f0f0f0',
+  },
+  miniPlayerTranscriptScroll: {
+    maxHeight: 150,
+  },
+  miniPlayerTranscriptText: {
+    fontSize: 14,
+    color: '#444',
+    lineHeight: 20,
+    fontStyle: 'italic',
+  },
+  miniPlayerTranscriptPending: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  miniPlayerTranscriptPendingText: {
+    fontSize: 12,
+    color: '#999',
+    marginLeft: 8,
+    fontStyle: 'italic',
+  },
+  miniPlayerExpandToggle: {
+    alignItems: 'center',
+    paddingVertical: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#f0f0f0',
+  },
+  miniPlayerExpandText: {
+    fontSize: 12,
+    color: '#6200ee',
+    fontWeight: '600',
   },
 });
