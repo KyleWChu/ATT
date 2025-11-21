@@ -29,6 +29,7 @@ import {
   View,
   StyleSheet,
   Alert,
+  ScrollView,
 } from 'react-native';
 import {
   Text,
@@ -390,6 +391,22 @@ export default function PlayAllScreen() {
                 <Paragraph style={styles.timestamp}>
                   {formatTimestamp(currentMessage.timestamp)}
                 </Paragraph>
+
+                {/* Transcript */}
+                {currentMessage.transcript && currentMessage.transcript.status === 'completed' && (
+                  <ScrollView style={styles.transcriptContainer} nestedScrollEnabled>
+                    <Text style={styles.transcriptText}>
+                      {currentMessage.transcript.text}
+                    </Text>
+                  </ScrollView>
+                )}
+
+                {currentMessage.transcript && currentMessage.transcript.status === 'pending' && (
+                  <View style={styles.transcriptPending}>
+                    <ActivityIndicator size="small" color="#999" />
+                    <Text style={styles.transcriptPendingText}>Transcribing...</Text>
+                  </View>
+                )}
               </>
             )}
           </Card.Content>
@@ -584,6 +601,31 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: '#666',
     textAlign: 'center',
+  },
+  transcriptContainer: {
+    marginTop: 16,
+    maxHeight: 120,
+    backgroundColor: '#f8f8f8',
+    borderRadius: 8,
+    padding: 12,
+  },
+  transcriptText: {
+    fontSize: 14,
+    color: '#444',
+    lineHeight: 20,
+    fontStyle: 'italic',
+  },
+  transcriptPending: {
+    marginTop: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  transcriptPendingText: {
+    fontSize: 12,
+    color: '#999',
+    marginLeft: 8,
+    fontStyle: 'italic',
   },
 
   // Progress Section
