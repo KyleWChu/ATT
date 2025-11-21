@@ -17,7 +17,7 @@
  * - VoiceMessage type
  */
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, memo } from 'react';
 import {
   View,
   StyleSheet,
@@ -51,6 +51,114 @@ type GroupChatNavigationProp = StackNavigationProp<MainStackParamList, 'GroupCha
 type GroupChatRouteProp = RouteProp<MainStackParamList, 'GroupChat'>;
 
 // ═════════════════════════════════════════════════════════════════════════════
+// HELPER FUNCTIONS
+// ═════════════════════════════════════════════════════════════════════════════
+
+/**
+ * Format duration in seconds to MM:SS
+ */
+const formatDuration = (seconds: number): string => {
+  const mins = Math.floor(seconds / 60);
+  const secs = Math.floor(seconds % 60);
+  return `${mins}:${secs.toString().padStart(2, '0')}`;
+};
+
+// ═════════════════════════════════════════════════════════════════════════════
+// MINI PLAYER COMPONENT (isolated to prevent re-renders)
+// ═════════════════════════════════════════════════════════════════════════════
+
+interface MiniPlayerProps {
+  message: VoiceMessage;
+  expanded: boolean;
+  onToggleExpand: () => void;
+  onClose: () => void;
+}
+
+const MiniPlayer = memo(({ message, expanded, onToggleExpand, onClose }: MiniPlayerProps) => {
+  const { isPlaying, play, pause } = useAudioStore();
+  const progress = useProgress();
+
+  const handlePlayPause = async () => {
+    if (isPlaying) {
+      await pause();
+    } else {
+      await play();
+    }
+  };
+
+  return (
+    <View style={[styles.miniPlayer, expanded && styles.miniPlayerExpanded]}>
+      {/* Collapsed View */}
+      <TouchableOpacity
+        style={styles.miniPlayerHeader}
+        onPress={onToggleExpand}
+        activeOpacity={0.9}
+      >
+        <View style={styles.miniPlayerInfo}>
+          <Text style={styles.miniPlayerSender} numberOfLines={1}>
+            {message.senderPhoneNumber}
+          </Text>
+          <Text style={styles.miniPlayerTime}>
+            {formatDuration(progress.position)} / {formatDuration(progress.duration)}
+          </Text>
+        </View>
+        <View style={styles.miniPlayerControls}>
+          <IconButton
+            icon={isPlaying ? 'pause' : 'play'}
+            size={28}
+            iconColor="#6200ee"
+            onPress={handlePlayPause}
+          />
+          <IconButton
+            icon="close"
+            size={24}
+            iconColor="#666"
+            onPress={onClose}
+          />
+        </View>
+      </TouchableOpacity>
+
+      {/* Progress Bar */}
+      <ProgressBar
+        progress={progress.duration > 0 ? progress.position / progress.duration : 0}
+        color="#6200ee"
+        style={styles.miniPlayerProgress}
+      />
+
+      {/* Expanded View - Transcript */}
+      {expanded && message.transcript && (
+        <View style={styles.miniPlayerTranscriptContainer}>
+          {message.transcript.status === 'completed' ? (
+            <ScrollView style={styles.miniPlayerTranscriptScroll} nestedScrollEnabled>
+              <Text style={styles.miniPlayerTranscriptText}>
+                {message.transcript.text}
+              </Text>
+            </ScrollView>
+          ) : message.transcript.status === 'pending' ? (
+            <View style={styles.miniPlayerTranscriptPending}>
+              <ActivityIndicator size="small" color="#999" />
+              <Text style={styles.miniPlayerTranscriptPendingText}>Transcribing...</Text>
+            </View>
+          ) : null}
+        </View>
+      )}
+
+      {/* Expand/Collapse indicator */}
+      {message.transcript && message.transcript.status === 'completed' && (
+        <TouchableOpacity
+          style={styles.miniPlayerExpandToggle}
+          onPress={onToggleExpand}
+        >
+          <Text style={styles.miniPlayerExpandText}>
+            {expanded ? 'Hide transcript' : 'Show transcript'}
+          </Text>
+        </TouchableOpacity>
+      )}
+    </View>
+  );
+});
+
+// ═════════════════════════════════════════════════════════════════════════════
 // GROUP CHAT SCREEN COMPONENT
 // ═════════════════════════════════════════════════════════════════════════════
 
@@ -68,15 +176,11 @@ export default function GroupChatScreen() {
 
   const { currentGroup } = useGroupStore();
   const {
-    isPlaying,
     currentTrackIndex,
     messages: audioMessages,
-    play,
-    pause,
     stop,
     startPlayAll,
   } = useAudioStore();
-  const progress = useProgress();
 
   const [messages, setMessages] = useState<VoiceMessage[]>([]);
   const [unheardCount, setUnheardCount] = useState(0);
@@ -228,17 +332,6 @@ export default function GroupChatScreen() {
   }, []);
 
   /**
-   * Handle play/pause in mini player
-   */
-  const handleMiniPlayerPlayPause = useCallback(async () => {
-    if (isPlaying) {
-      await pause();
-    } else {
-      await play();
-    }
-  }, [isPlaying, pause, play]);
-
-  /**
    * Handle close mini player
    */
   const handleCloseMiniPlayer = useCallback(async () => {
@@ -252,15 +345,6 @@ export default function GroupChatScreen() {
   const handleToggleMiniPlayerExpand = useCallback(() => {
     setMiniPlayerExpanded(prev => !prev);
   }, []);
-
-  /**
-   * Format duration in seconds to MM:SS
-   */
-  const formatDuration = (seconds: number): string => {
-    const mins = Math.floor(seconds / 60);
-    const secs = Math.floor(seconds % 60);
-    return `${mins}:${secs.toString().padStart(2, '0')}`;
-  };
 
   // ─────────────────────────────────────────────────────────────────────────
   // RENDER HELPERS
@@ -447,74 +531,12 @@ export default function GroupChatScreen() {
 
       {/* Mini Player */}
       {currentPlayingMessage && (
-        <View style={[styles.miniPlayer, miniPlayerExpanded && styles.miniPlayerExpanded]}>
-          {/* Collapsed View */}
-          <TouchableOpacity
-            style={styles.miniPlayerHeader}
-            onPress={handleToggleMiniPlayerExpand}
-            activeOpacity={0.9}
-          >
-            <View style={styles.miniPlayerInfo}>
-              <Text style={styles.miniPlayerSender} numberOfLines={1}>
-                {currentPlayingMessage.senderPhoneNumber}
-              </Text>
-              <Text style={styles.miniPlayerTime}>
-                {formatDuration(progress.position)} / {formatDuration(progress.duration)}
-              </Text>
-            </View>
-            <View style={styles.miniPlayerControls}>
-              <IconButton
-                icon={isPlaying ? 'pause' : 'play'}
-                size={28}
-                iconColor="#6200ee"
-                onPress={handleMiniPlayerPlayPause}
-              />
-              <IconButton
-                icon="close"
-                size={24}
-                iconColor="#666"
-                onPress={handleCloseMiniPlayer}
-              />
-            </View>
-          </TouchableOpacity>
-
-          {/* Progress Bar */}
-          <ProgressBar
-            progress={progress.duration > 0 ? progress.position / progress.duration : 0}
-            color="#6200ee"
-            style={styles.miniPlayerProgress}
-          />
-
-          {/* Expanded View - Transcript */}
-          {miniPlayerExpanded && currentPlayingMessage.transcript && (
-            <View style={styles.miniPlayerTranscriptContainer}>
-              {currentPlayingMessage.transcript.status === 'completed' ? (
-                <ScrollView style={styles.miniPlayerTranscriptScroll} nestedScrollEnabled>
-                  <Text style={styles.miniPlayerTranscriptText}>
-                    {currentPlayingMessage.transcript.text}
-                  </Text>
-                </ScrollView>
-              ) : currentPlayingMessage.transcript.status === 'pending' ? (
-                <View style={styles.miniPlayerTranscriptPending}>
-                  <ActivityIndicator size="small" color="#999" />
-                  <Text style={styles.miniPlayerTranscriptPendingText}>Transcribing...</Text>
-                </View>
-              ) : null}
-            </View>
-          )}
-
-          {/* Expand/Collapse indicator */}
-          {currentPlayingMessage.transcript && currentPlayingMessage.transcript.status === 'completed' && (
-            <TouchableOpacity
-              style={styles.miniPlayerExpandToggle}
-              onPress={handleToggleMiniPlayerExpand}
-            >
-              <Text style={styles.miniPlayerExpandText}>
-                {miniPlayerExpanded ? 'Hide transcript' : 'Show transcript'}
-              </Text>
-            </TouchableOpacity>
-          )}
-        </View>
+        <MiniPlayer
+          message={currentPlayingMessage}
+          expanded={miniPlayerExpanded}
+          onToggleExpand={handleToggleMiniPlayerExpand}
+          onClose={handleCloseMiniPlayer}
+        />
       )}
     </SafeAreaView>
   );
