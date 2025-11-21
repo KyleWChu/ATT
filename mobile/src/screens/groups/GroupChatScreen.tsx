@@ -68,6 +68,7 @@ export default function GroupChatScreen() {
   const [unheardCount, setUnheardCount] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [expandedTranscripts, setExpandedTranscripts] = useState<Set<string>>(new Set());
 
   // ─────────────────────────────────────────────────────────────────────────
   // EFFECTS
@@ -191,6 +192,21 @@ export default function GroupChatScreen() {
     }
   }, []);
 
+  /**
+   * Toggle transcript expansion for a message
+   */
+  const handleToggleTranscript = useCallback((messageId: string) => {
+    setExpandedTranscripts(prev => {
+      const newSet = new Set(prev);
+      if (newSet.has(messageId)) {
+        newSet.delete(messageId);
+      } else {
+        newSet.add(messageId);
+      }
+      return newSet;
+    });
+  }, []);
+
   // ─────────────────────────────────────────────────────────────────────────
   // RENDER HELPERS
   // ─────────────────────────────────────────────────────────────────────────
@@ -233,11 +249,23 @@ export default function GroupChatScreen() {
 
             {/* Transcript Display */}
             {message.transcript && message.transcript.status === 'completed' && (
-              <View style={styles.transcriptPreview}>
-                <Text style={styles.transcriptPreviewText} numberOfLines={2}>
+              <TouchableOpacity
+                style={styles.transcriptPreview}
+                onPress={() => handleToggleTranscript(message.messageID)}
+                activeOpacity={0.7}
+              >
+                <Text
+                  style={styles.transcriptPreviewText}
+                  numberOfLines={expandedTranscripts.has(message.messageID) ? undefined : 2}
+                >
                   {message.transcript.text}
                 </Text>
-              </View>
+                {message.transcript.text.length > 100 && (
+                  <Text style={styles.transcriptToggle}>
+                    {expandedTranscripts.has(message.messageID) ? 'Show less' : 'Show more'}
+                  </Text>
+                )}
+              </TouchableOpacity>
             )}
 
             {message.transcript && message.transcript.status === 'pending' && (
@@ -251,7 +279,7 @@ export default function GroupChatScreen() {
         <Divider />
       </>
     );
-  }, [handlePlayMessage]);
+  }, [handlePlayMessage, handleToggleTranscript, expandedTranscripts]);
 
   /**
    * Render empty state
@@ -519,6 +547,12 @@ const styles = StyleSheet.create({
     color: '#444',
     lineHeight: 20,
     fontStyle: 'italic',
+  },
+  transcriptToggle: {
+    fontSize: 12,
+    color: '#6200ee',
+    marginTop: 4,
+    fontWeight: '600',
   },
   transcriptPreviewPending: {
     marginTop: 8,
