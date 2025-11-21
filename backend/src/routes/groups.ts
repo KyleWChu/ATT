@@ -410,6 +410,7 @@ router.get(
           groupID: group.groupID,
           expiresAt: { $gt: now }, // Not expired
           playedBy: { $ne: userId }, // User has NOT played this message
+          senderID: { $ne: userId }, // Exclude user's own messages (matches Play All behavior)
         });
         return { groupID: group.groupID, unheardCount: count };
       });
