@@ -46,7 +46,6 @@ import { useAudioStore } from '../../stores/audioStore';
 import { api } from '../../services/api';
 import { VoiceMessage } from '../../types';
 import type { MainStackParamList } from '../../navigation/AppNavigator';
-import { audioPlayer } from '../../services/audioPlayer';
 
 type GroupChatNavigationProp = StackNavigationProp<MainStackParamList, 'GroupChat'>;
 type GroupChatRouteProp = RouteProp<MainStackParamList, 'GroupChat'>;
@@ -75,6 +74,7 @@ export default function GroupChatScreen() {
     play,
     pause,
     stop,
+    startPlayAll,
   } = useAudioStore();
   const progress = useProgress();
 
@@ -202,15 +202,15 @@ export default function GroupChatScreen() {
     try {
       console.log('[GroupChatScreen] Playing message:', message.messageID);
 
-      // Play this single message
-      await audioPlayer.playAll([message]);
+      // Play this single message through the store so mini player shows
+      await startPlayAll([message]);
 
       // TODO: Mark as played after playback completes (future enhancement)
     } catch (error: any) {
       console.error('[GroupChatScreen] Failed to play message:', error);
       // Show error to user (could add Alert here)
     }
-  }, []);
+  }, [startPlayAll]);
 
   /**
    * Toggle transcript expansion for a message
