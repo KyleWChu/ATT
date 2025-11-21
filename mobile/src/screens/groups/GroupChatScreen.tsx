@@ -214,11 +214,11 @@ export default function GroupChatScreen() {
     return () => {
       console.log('[GroupChatScreen] Unmounting - stopping audio playback');
       // Stop any playing audio and clean up event listeners
-      audioPlayer.stop().catch((error) => {
+      stop().catch((error: any) => {
         console.error('[GroupChatScreen] Failed to stop audio on unmount:', error);
       });
     };
-  }, []);
+  }, [stop]);
 
   // ─────────────────────────────────────────────────────────────────────────
   // DATA FETCHING
