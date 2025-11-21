@@ -402,6 +402,45 @@ export async function skipToNext(): Promise<void> {
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
+// PLAYBACK RATE CONTROL
+// ═════════════════════════════════════════════════════════════════════════════
+
+/**
+ * Available playback speeds
+ */
+export const PLAYBACK_SPEEDS = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 2.5, 3.0];
+
+/**
+ * Set playback rate (speed)
+ *
+ * @param rate - Playback rate (0.5 to 3.0)
+ */
+export async function setPlaybackRate(rate: number): Promise<void> {
+  try {
+    await TrackPlayer.setRate(rate);
+    console.log(`[AudioPlayer] Playback rate set to ${rate}x`);
+  } catch (error: any) {
+    console.error('[AudioPlayer] Failed to set playback rate:', error);
+    throw new Error(`Failed to set playback rate: ${error.message}`);
+  }
+}
+
+/**
+ * Get current playback rate
+ *
+ * @returns Current playback rate
+ */
+export async function getPlaybackRate(): Promise<number> {
+  try {
+    const rate = await TrackPlayer.getRate();
+    return rate;
+  } catch (error: any) {
+    console.error('[AudioPlayer] Failed to get playback rate:', error);
+    return 1.0;
+  }
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
 // STATE QUERIES
 // ═════════════════════════════════════════════════════════════════════════════
 
@@ -473,6 +512,11 @@ export const audioPlayer = {
   pause,
   stop,
   skipToNext,
+
+  // Playback rate
+  setPlaybackRate,
+  getPlaybackRate,
+  PLAYBACK_SPEEDS,
 
   // State queries
   getCurrentTrackIndex,

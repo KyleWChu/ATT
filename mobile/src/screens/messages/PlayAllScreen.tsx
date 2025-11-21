@@ -45,6 +45,7 @@ import { StackNavigationProp } from '@react-navigation/stack';
 import { useProgress } from 'react-native-track-player';
 import { useAudioStore } from '../../stores/audioStore';
 import { messagesApi } from '../../services/api';
+import { PLAYBACK_SPEEDS } from '../../services/audioPlayer';
 import { VoiceMessage } from '../../types';
 import type { MainStackParamList } from '../../navigation/AppNavigator';
 
@@ -130,12 +131,14 @@ export default function PlayAllScreen() {
     currentTrackIndex,
     messages,
     hasFinished,
+    playbackRate,
     startPlayAll,
     play,
     pause,
     stop,
     skipToNext,
     replayAll,
+    setPlaybackRate,
   } = useAudioStore();
 
   // TrackPlayer progress (updates every 250ms)
@@ -257,6 +260,19 @@ export default function PlayAllScreen() {
 
   const handleClose = () => {
     navigation.goBack();
+  };
+
+  const handleSpeedChange = async () => {
+    // Cycle to next speed
+    const currentIndex = PLAYBACK_SPEEDS.indexOf(playbackRate);
+    const nextIndex = (currentIndex + 1) % PLAYBACK_SPEEDS.length;
+    const nextRate = PLAYBACK_SPEEDS[nextIndex];
+    await setPlaybackRate(nextRate);
+  };
+
+  // Format playback rate for display
+  const formatRate = (rate: number): string => {
+    return rate === 1.0 ? '1x' : `${rate}x`;
   };
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -397,6 +413,17 @@ export default function PlayAllScreen() {
 
         {/* Playback Controls */}
         <View style={styles.controls}>
+          {/* Speed Button */}
+          <Button
+            mode="outlined"
+            onPress={handleSpeedChange}
+            style={styles.speedButton}
+            labelStyle={styles.speedButtonLabel}
+            compact
+          >
+            {formatRate(playbackRate)}
+          </Button>
+
           {/* Play/Pause Button (Large, Center) */}
           <IconButton
             icon={isPlaying ? 'pause-circle' : 'play-circle'}
@@ -576,6 +603,17 @@ const styles = StyleSheet.create({
   skipButton: {
     position: 'absolute',
     right: 60,
+  },
+  speedButton: {
+    position: 'absolute',
+    left: 60,
+    minWidth: 56,
+    borderColor: '#6200ee',
+  },
+  speedButtonLabel: {
+    fontSize: 14,
+    fontWeight: '600',
+    marginHorizontal: 4,
   },
 
   // Close Button

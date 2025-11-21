@@ -51,6 +51,9 @@ interface AudioState {
   /** Track if playback has finished (all messages played) */
   hasFinished: boolean;
 
+  /** Current playback rate (speed) */
+  playbackRate: number;
+
   // ─────────────────────────────────────────────────────────────────────────
   // ACTIONS
   // ─────────────────────────────────────────────────────────────────────────
@@ -87,6 +90,12 @@ interface AudioState {
    * Replay all messages (restart from beginning)
    */
   replayAll: () => Promise<void>;
+
+  /**
+   * Set playback rate (speed)
+   * @param rate - Playback rate (0.5 to 3.0)
+   */
+  setPlaybackRate: (rate: number) => Promise<void>;
 
   /**
    * Clear error message
@@ -205,6 +214,7 @@ export const useAudioStore = create<AudioState>((set, get) => {
     isLoading: false,
     error: null,
     hasFinished: false,
+    playbackRate: 1.0,
 
     // ─────────────────────────────────────────────────────────────────────────
     // ACTIONS
@@ -343,6 +353,20 @@ export const useAudioStore = create<AudioState>((set, get) => {
     },
 
     /**
+     * Set playback rate (speed)
+     */
+    setPlaybackRate: async (rate: number): Promise<void> => {
+      try {
+        await audioPlayer.setPlaybackRate(rate);
+        set({ playbackRate: rate, error: null });
+        console.log(`[Audio Store] Playback rate set to ${rate}x`);
+      } catch (error: any) {
+        console.error('[Audio Store] Failed to set playback rate:', error);
+        set({ error: error.message || 'Failed to set playback rate' });
+      }
+    },
+
+    /**
      * Clear error message
      */
     clearError: (): void => {
@@ -366,6 +390,7 @@ export const useAudioStore = create<AudioState>((set, get) => {
         isLoading: false,
         error: null,
         hasFinished: false,
+        playbackRate: 1.0,
       });
     },
   };
