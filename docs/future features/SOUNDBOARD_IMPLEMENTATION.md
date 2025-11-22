@@ -775,19 +775,666 @@ The package auto-links, but you may need to increase min SDK if not already at 2
 
 ---
 
-## Future Enhancements
+## Phase 2: Custom Sound Uploads
 
-### Phase 2 Features (Future)
-- Custom sound uploads
-- Sound effect volume control
-- Sound duration/trim editor
-- Favorites/recent sounds
-- Sound categories expansion
+This phase adds the ability for users to upload their own sound effects to use in the soundboard.
+
+### Overview
+
+Custom sounds integrate directly with the existing soundboard infrastructure:
+- Appear in a "Custom" category alongside bundled sounds
+- Work identically for triggering during recording
+- Stored in S3 with no expiration (unlike voice messages)
+- Downloaded to device for offline use
+
+---
+
+### Data Models
+
+#### Backend Model
+
+**File:** `backend/src/models/CustomSound.ts`
+
+```typescript
+import mongoose from 'mongoose'
+
+const customSoundSchema = new mongoose.Schema({
+  soundId: {
+    type: String,
+    required: true,
+    unique: true
+  },
+  userId: {
+    type: String,
+    required: true,
+    index: true
+  },
+  name: {
+    type: String,
+    required: true,
+    maxlength: 50
+  },
+  audioKey: {
+    type: String,
+    required: true
+  },
+  duration: {
+    type: Number,
+    required: true,
+    min: 100,      // 100ms minimum
+    max: 5000      // 5 seconds maximum
+  },
+  fileSize: {
+    type: Number,
+    required: true,
+    max: 512000    // 500KB maximum
+  },
+  createdAt: {
+    type: Date,
+    default: Date.now
+  }
+})
+
+// Index for efficient user queries
+customSoundSchema.index({ userId: 1, createdAt: -1 })
+
+export const CustomSound = mongoose.model('CustomSound', customSoundSchema)
+```
+
+#### Frontend Type
+
+**File:** `mobile/src/types/SoundEffect.ts` (update existing)
+
+```typescript
+// Add to existing SoundEffect interface
+export interface SoundEffect {
+  id: string
+  name: string
+  icon: string
+  duration: number
+  localPath?: string      // bundled asset
+  remoteUrl?: string      // S3 URL for custom sounds
+  cachedPath?: string     // local cache for custom sounds
+  category: SoundCategory
+  isCustom?: boolean      // true for user uploads
+  userId?: string         // owner for custom sounds
+}
+```
+
+---
+
+### API Endpoints
+
+**File:** `backend/src/routes/sounds.ts`
+
+```typescript
+import express from 'express'
+import { v4 as uuidv4 } from 'uuid'
+import { CustomSound } from '../models/CustomSound'
+import { generatePresignedPutUrl, generatePresignedGetUrl, deleteS3Object } from '../services/s3'
+import { authMiddleware } from '../middleware/auth'
+
+const router = express.Router()
+
+// All routes require authentication
+router.use(authMiddleware)
+
+// Get upload URL for new custom sound
+router.post('/upload-url', async (req, res) => {
+  try {
+    const userId = req.user.userId
+
+    // Check user's sound quota (max 10 custom sounds)
+    const count = await CustomSound.countDocuments({ userId })
+    if (count >= 10) {
+      return res.status(400).json({
+        error: 'Sound limit reached',
+        message: 'You can only have 10 custom sounds. Delete some to upload more.'
+      })
+    }
+
+    const soundId = uuidv4()
+    const audioKey = `sounds/${userId}/${soundId}.mp3`
+
+    const uploadUrl = await generatePresignedPutUrl(audioKey, 'audio/mpeg', 3600)
+
+    res.json({
+      uploadUrl,
+      soundId,
+      audioKey
+    })
+  } catch (error) {
+    console.error('Error generating upload URL:', error)
+    res.status(500).json({ error: 'Failed to generate upload URL' })
+  }
+})
+
+// Create custom sound record after upload
+router.post('/', async (req, res) => {
+  try {
+    const userId = req.user.userId
+    const { soundId, name, duration, fileSize } = req.body
+
+    // Validation
+    if (!soundId || !name || !duration || !fileSize) {
+      return res.status(400).json({ error: 'Missing required fields' })
+    }
+
+    if (duration > 5000) {
+      return res.status(400).json({ error: 'Sound must be 5 seconds or less' })
+    }
+
+    if (fileSize > 512000) {
+      return res.status(400).json({ error: 'File must be 500KB or less' })
+    }
+
+    const audioKey = `sounds/${userId}/${soundId}.mp3`
+
+    const customSound = new CustomSound({
+      soundId,
+      userId,
+      name: name.trim().substring(0, 50),
+      audioKey,
+      duration,
+      fileSize
+    })
+
+    await customSound.save()
+
+    res.status(201).json({
+      soundId: customSound.soundId,
+      name: customSound.name,
+      duration: customSound.duration
+    })
+  } catch (error) {
+    console.error('Error creating custom sound:', error)
+    res.status(500).json({ error: 'Failed to create custom sound' })
+  }
+})
+
+// List user's custom sounds
+router.get('/', async (req, res) => {
+  try {
+    const userId = req.user.userId
+
+    const sounds = await CustomSound.find({ userId })
+      .sort({ createdAt: -1 })
+      .lean()
+
+    // Generate presigned URLs for each sound
+    const soundsWithUrls = await Promise.all(
+      sounds.map(async (sound) => ({
+        id: sound.soundId,
+        name: sound.name,
+        duration: sound.duration,
+        remoteUrl: await generatePresignedGetUrl(sound.audioKey, 3600),
+        isCustom: true
+      }))
+    )
+
+    res.json(soundsWithUrls)
+  } catch (error) {
+    console.error('Error fetching custom sounds:', error)
+    res.status(500).json({ error: 'Failed to fetch custom sounds' })
+  }
+})
+
+// Delete custom sound
+router.delete('/:soundId', async (req, res) => {
+  try {
+    const userId = req.user.userId
+    const { soundId } = req.params
+
+    const sound = await CustomSound.findOne({ soundId, userId })
+
+    if (!sound) {
+      return res.status(404).json({ error: 'Sound not found' })
+    }
+
+    // Delete from S3
+    await deleteS3Object(sound.audioKey)
+
+    // Delete from database
+    await CustomSound.deleteOne({ soundId, userId })
+
+    res.json({ success: true })
+  } catch (error) {
+    console.error('Error deleting custom sound:', error)
+    res.status(500).json({ error: 'Failed to delete custom sound' })
+  }
+})
+
+export default router
+```
+
+---
+
+### Frontend Service
+
+**File:** `mobile/src/services/customSoundsApi.ts`
+
+```typescript
+import axios from 'axios'
+import RNFS from 'react-native-fs'
+import { API_BASE_URL } from '../config'
+import { getAuthToken } from './auth'
+
+const api = axios.create({
+  baseURL: `${API_BASE_URL}/sounds`
+})
+
+api.interceptors.request.use(async (config) => {
+  const token = await getAuthToken()
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`
+  }
+  return config
+})
+
+export interface CustomSoundInput {
+  name: string
+  fileUri: string
+  duration: number
+  fileSize: number
+}
+
+export interface CustomSoundResponse {
+  id: string
+  name: string
+  duration: number
+  remoteUrl: string
+  isCustom: boolean
+}
+
+// Upload a new custom sound
+export async function uploadCustomSound(
+  input: CustomSoundInput,
+  onProgress?: (progress: number) => void
+): Promise<CustomSoundResponse> {
+  // 1. Get upload URL
+  const { data: uploadData } = await api.post('/upload-url')
+  const { uploadUrl, soundId } = uploadData
+
+  // 2. Upload file to S3
+  const fileContent = await RNFS.readFile(input.fileUri, 'base64')
+
+  await axios.put(uploadUrl, Buffer.from(fileContent, 'base64'), {
+    headers: {
+      'Content-Type': 'audio/mpeg'
+    },
+    onUploadProgress: (progressEvent) => {
+      if (onProgress && progressEvent.total) {
+        onProgress(progressEvent.loaded / progressEvent.total)
+      }
+    }
+  })
+
+  // 3. Create sound record
+  const { data: sound } = await api.post('/', {
+    soundId,
+    name: input.name,
+    duration: input.duration,
+    fileSize: input.fileSize
+  })
+
+  return {
+    id: sound.soundId,
+    name: sound.name,
+    duration: sound.duration,
+    remoteUrl: '', // Will be fetched when listing
+    isCustom: true
+  }
+}
+
+// Fetch user's custom sounds
+export async function getCustomSounds(): Promise<CustomSoundResponse[]> {
+  const { data } = await api.get('/')
+  return data
+}
+
+// Delete a custom sound
+export async function deleteCustomSound(soundId: string): Promise<void> {
+  await api.delete(`/${soundId}`)
+}
+
+// Download and cache a custom sound locally
+export async function cacheCustomSound(
+  soundId: string,
+  remoteUrl: string
+): Promise<string> {
+  const cachePath = `${RNFS.CachesDirectoryPath}/sounds/${soundId}.mp3`
+
+  // Check if already cached
+  const exists = await RNFS.exists(cachePath)
+  if (exists) {
+    return cachePath
+  }
+
+  // Create directory if needed
+  const dir = `${RNFS.CachesDirectoryPath}/sounds`
+  await RNFS.mkdir(dir)
+
+  // Download file
+  await RNFS.downloadFile({
+    fromUrl: remoteUrl,
+    toFile: cachePath
+  }).promise
+
+  return cachePath
+}
+```
+
+---
+
+### Upload UI Component
+
+**File:** `mobile/src/components/soundboard/CustomSoundUpload.tsx`
+
+```typescript
+import React, { useState } from 'react'
+import { View, StyleSheet, Alert } from 'react-native'
+import { Button, Text, TextInput, ProgressBar } from 'react-native-paper'
+import DocumentPicker from 'react-native-document-picker'
+import { uploadCustomSound } from '../../services/customSoundsApi'
+import { useSoundboardStore } from '../../stores/soundboardStore'
+
+interface CustomSoundUploadProps {
+  onComplete: () => void
+  onCancel: () => void
+}
+
+export function CustomSoundUpload({ onComplete, onCancel }: CustomSoundUploadProps) {
+  const [selectedFile, setSelectedFile] = useState<{
+    uri: string
+    name: string
+    size: number
+  } | null>(null)
+  const [soundName, setSoundName] = useState('')
+  const [uploading, setUploading] = useState(false)
+  const [progress, setProgress] = useState(0)
+
+  const { refreshCustomSounds } = useSoundboardStore()
+
+  const handlePickFile = async () => {
+    try {
+      const result = await DocumentPicker.pickSingle({
+        type: [DocumentPicker.types.audio]
+      })
+
+      // Validate file size (500KB max)
+      if (result.size && result.size > 512000) {
+        Alert.alert('File too large', 'Please select a file under 500KB')
+        return
+      }
+
+      setSelectedFile({
+        uri: result.uri,
+        name: result.name || 'sound',
+        size: result.size || 0
+      })
+
+      // Default name from filename
+      if (!soundName) {
+        const nameWithoutExt = (result.name || 'sound').replace(/\.[^.]+$/, '')
+        setSoundName(nameWithoutExt.substring(0, 50))
+      }
+    } catch (error) {
+      if (!DocumentPicker.isCancel(error)) {
+        console.error('File picker error:', error)
+        Alert.alert('Error', 'Failed to select file')
+      }
+    }
+  }
+
+  const handleUpload = async () => {
+    if (!selectedFile || !soundName.trim()) {
+      Alert.alert('Missing info', 'Please select a file and enter a name')
+      return
+    }
+
+    setUploading(true)
+    setProgress(0)
+
+    try {
+      // TODO: Get actual duration from audio file
+      // For now, estimate or require user input
+      const estimatedDuration = 2000 // 2 seconds default
+
+      await uploadCustomSound(
+        {
+          name: soundName.trim(),
+          fileUri: selectedFile.uri,
+          duration: estimatedDuration,
+          fileSize: selectedFile.size
+        },
+        setProgress
+      )
+
+      await refreshCustomSounds()
+      Alert.alert('Success', 'Sound uploaded successfully')
+      onComplete()
+    } catch (error: any) {
+      console.error('Upload error:', error)
+      Alert.alert(
+        'Upload failed',
+        error.response?.data?.message || 'Please try again'
+      )
+    } finally {
+      setUploading(false)
+    }
+  }
+
+  return (
+    <View style={styles.container}>
+      <Text style={styles.title}>Upload Custom Sound</Text>
+
+      <Button
+        mode="outlined"
+        onPress={handlePickFile}
+        disabled={uploading}
+        style={styles.pickButton}
+      >
+        {selectedFile ? selectedFile.name : 'Select Audio File'}
+      </Button>
+
+      <Text style={styles.hint}>
+        MP3 or M4A, max 500KB, max 5 seconds
+      </Text>
+
+      <TextInput
+        label="Sound Name"
+        value={soundName}
+        onChangeText={setSoundName}
+        maxLength={50}
+        disabled={uploading}
+        style={styles.input}
+      />
+
+      {uploading && (
+        <ProgressBar progress={progress} style={styles.progress} />
+      )}
+
+      <View style={styles.buttons}>
+        <Button onPress={onCancel} disabled={uploading}>
+          Cancel
+        </Button>
+        <Button
+          mode="contained"
+          onPress={handleUpload}
+          disabled={!selectedFile || !soundName.trim() || uploading}
+          loading={uploading}
+        >
+          Upload
+        </Button>
+      </View>
+    </View>
+  )
+}
+
+const styles = StyleSheet.create({
+  container: {
+    padding: 16
+  },
+  title: {
+    fontSize: 18,
+    fontWeight: '600',
+    marginBottom: 16
+  },
+  pickButton: {
+    marginBottom: 8
+  },
+  hint: {
+    fontSize: 12,
+    color: '#666',
+    marginBottom: 16
+  },
+  input: {
+    marginBottom: 16
+  },
+  progress: {
+    marginBottom: 16
+  },
+  buttons: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 8
+  }
+})
+```
+
+---
+
+### Store Updates
+
+**File:** `mobile/src/stores/soundboardStore.ts` (additions)
+
+```typescript
+// Add to existing store
+
+interface SoundboardState {
+  // ... existing state ...
+
+  // Custom sounds
+  customSounds: SoundEffect[]
+  isLoadingCustom: boolean
+
+  // Actions
+  loadCustomSounds: () => Promise<void>
+  refreshCustomSounds: () => Promise<void>
+  deleteCustomSound: (soundId: string) => Promise<void>
+}
+
+// Add to store implementation
+customSounds: [],
+isLoadingCustom: false,
+
+loadCustomSounds: async () => {
+  set({ isLoadingCustom: true })
+  try {
+    const sounds = await getCustomSounds()
+    const formatted: SoundEffect[] = sounds.map(s => ({
+      id: s.id,
+      name: s.name,
+      icon: '🎵',  // Default icon for custom sounds
+      duration: s.duration,
+      remoteUrl: s.remoteUrl,
+      category: 'custom' as SoundCategory,
+      isCustom: true
+    }))
+    set({ customSounds: formatted })
+  } catch (error) {
+    console.error('Failed to load custom sounds:', error)
+  } finally {
+    set({ isLoadingCustom: false })
+  }
+},
+
+refreshCustomSounds: async () => {
+  await get().loadCustomSounds()
+},
+
+deleteCustomSound: async (soundId: string) => {
+  try {
+    await deleteCustomSoundApi(soundId)
+    set(state => ({
+      customSounds: state.customSounds.filter(s => s.id !== soundId)
+    }))
+  } catch (error) {
+    console.error('Failed to delete custom sound:', error)
+    throw error
+  }
+}
+
+// Update availableSounds getter to include custom sounds
+// In SoundboardPanel, combine: [...SOUND_EFFECTS, ...customSounds]
+```
+
+---
+
+### Audio Mixer Updates
+
+The `audioMixer.ts` needs to handle remote URLs for custom sounds:
+
+```typescript
+// In buildMixCommand function, update to handle custom sounds
+
+for (const trigger of triggers) {
+  const sound = getSoundById(trigger.soundId)
+  let soundPath: string
+
+  if (sound?.localPath) {
+    // Bundled asset
+    soundPath = sound.localPath
+  } else if (sound?.cachedPath) {
+    // Cached custom sound
+    soundPath = sound.cachedPath
+  } else {
+    // Skip if no valid path
+    continue
+  }
+
+  soundPaths.push(soundPath)
+  inputs += ` -i "${soundPath}"`
+}
+```
+
+---
+
+### Implementation Steps for Phase 2
+
+24. [ ] Create CustomSound MongoDB model
+25. [ ] Implement /sounds API endpoints
+26. [ ] Add S3 delete helper function
+27. [ ] Create customSoundsApi.ts frontend service
+28. [ ] Add custom sounds to soundboardStore
+29. [ ] Create CustomSoundUpload component
+30. [ ] Add upload button to SoundboardPanel settings
+31. [ ] Implement sound caching for offline use
+32. [ ] Update audioMixer to handle cached custom sounds
+33. [ ] Add delete functionality with confirmation
+34. [ ] Test upload → cache → use → delete flow
+35. [ ] Add quota enforcement (10 sounds max)
+
+---
+
+### Security Considerations
+
+1. **File validation** - Verify MIME type server-side, not just extension
+2. **Audio scanning** - Consider using AWS Lambda to validate audio files
+3. **Rate limiting** - Limit uploads to prevent abuse (e.g., 5/hour)
+4. **Quota enforcement** - Track total storage per user
+5. **Presigned URL expiry** - Keep short (1 hour) for upload URLs
+
+---
+
+### Future Enhancements (Phase 3+)
+
+- Sound effect volume control per sound
+- Audio trimming UI for uploads
+- Icon/emoji picker for custom sounds
+- Share sounds with group members
+- Sound effect favorites/pinning
 - Analytics on popular sounds
-
-### Technical Improvements
-- Pre-cache FFmpeg for faster mixing
-- Background mixing with progress indicator
 - Waveform preview showing sound positions
 - Undo last sound trigger
 
