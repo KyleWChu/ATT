@@ -1,0 +1,350 @@
+# Audio Postcards
+
+## Overview
+
+Audio Postcards transform the playback experience by adding visual and contextual elements that reflect the vibe, location, and mood of when the message was recorded. The sender can customize the "postcard" appearance, making each message feel like a mini moment-in-time delivery.
+
+---
+
+## Core Concept
+
+When you send a voice message, it arrives as a "postcard" with:
+- Your voice (the core content)
+- Visual theme/background that matches the vibe
+- Contextual metadata (weather, time of day, location name)
+- Optional customization by sender
+
+The recipient experiences the message in a richer, more immersive way—they don't just hear you, they feel where and when you were.
+
+---
+
+## Postcard Elements
+
+### Automatic Context (Opt-in)
+
+Captured automatically when recording (with permission):
+
+| Element | Example | Visual Treatment |
+|---------|---------|------------------|
+| **Weather** | Sunny, Rainy, Cloudy | Icon + affects background |
+| **Time of Day** | Morning, Afternoon, Evening, Night | Background gradient/colors |
+| **Location Name** | "Brooklyn, NY" or "Home" | Text label |
+| **Temperature** | 72°F | Small indicator |
+
+### Sender Customization
+
+Let sender personalize the vibe:
+
+| Element | Options | Purpose |
+|---------|---------|---------|
+| **Background Theme** | Cozy, Energetic, Calm, Playful, etc. | Set the mood |
+| **Color Palette** | Warm, Cool, Earth, Pastel, Bold | Visual tone |
+| **Decorative Elements** | Stars, clouds, plants, geometric | Personality |
+| **Message Label** | "Morning thoughts", "Quick update" | Context |
+
+---
+
+## User Experience
+
+### Sending a Postcard
+
+1. Record voice message as normal
+2. Before sending, see "Postcard Preview"
+3. Auto-populated context shown (weather, time, location)
+4. Tap to customize:
+   - Change background theme
+   - Adjust colors
+   - Add/remove context elements
+   - Add a label
+5. Send
+
+**Quick send**: Users can skip customization entirely—defaults are applied automatically based on context.
+
+### Receiving a Postcard
+
+1. Message appears in inbox with postcard thumbnail
+2. Tap to open full postcard view:
+   - Background fills screen
+   - Context elements displayed elegantly
+   - Play button centered
+3. Audio plays with visual ambience
+4. Optional: animations sync with audio (subtle waveform, floating elements)
+
+### Playback Screen Variations
+
+The playback screen adapts to the postcard:
+
+**Morning Message**
+- Soft gradient: pale yellow to light blue
+- Sun icon
+- "Good morning" warmth
+
+**Rainy Evening**
+- Dark blue/gray gradient
+- Rain animation (subtle)
+- Cozy, reflective vibe
+
+**Energetic Afternoon**
+- Bright, saturated colors
+- Dynamic shapes
+- Upbeat feel
+
+---
+
+## Visual Themes
+
+### Base Themes (System)
+
+| Theme | Background | Mood | When to Use |
+|-------|------------|------|-------------|
+| **Dawn** | Soft pink/orange gradient | Peaceful, hopeful | Early morning |
+| **Daylight** | Bright, airy blue/white | Clear, energetic | Midday |
+| **Golden Hour** | Warm amber/orange | Nostalgic, warm | Late afternoon |
+| **Twilight** | Purple/deep blue | Reflective, calm | Evening |
+| **Night** | Dark blue/black with stars | Intimate, quiet | Nighttime |
+| **Cozy** | Warm browns, soft textures | Comfortable, homey | Indoor/rainy |
+| **Energetic** | Bright, contrasting colors | Excited, fun | Good news |
+| **Minimal** | Clean white/gray | Neutral, professional | Default |
+
+### Custom Themes (User-Created?)
+
+Future: Let users create and share custom themes.
+
+---
+
+## Data Model
+
+```typescript
+interface IVoiceMessage {
+  // ... existing fields
+
+  postcard?: {
+    // Automatic context
+    context?: {
+      weather?: 'sunny' | 'cloudy' | 'rainy' | 'snowy' | 'clear';
+      temperature?: number;
+      temperatureUnit?: 'F' | 'C';
+      timeOfDay?: 'morning' | 'afternoon' | 'evening' | 'night';
+      locationName?: string;        // "Brooklyn, NY" - not coordinates
+      capturedAt?: Date;
+    };
+
+    // Sender customization
+    theme?: PostcardTheme;
+    colorPalette?: string;          // 'warm' | 'cool' | 'earth' | etc.
+    label?: string;                 // "Morning thoughts"
+    decorations?: string[];         // ['stars', 'clouds']
+
+    // Display preferences
+    showWeather?: boolean;
+    showLocation?: boolean;
+    showTime?: boolean;
+  };
+}
+
+type PostcardTheme =
+  | 'dawn'
+  | 'daylight'
+  | 'golden_hour'
+  | 'twilight'
+  | 'night'
+  | 'cozy'
+  | 'energetic'
+  | 'minimal'
+  | 'auto';                         // System picks based on context
+```
+
+---
+
+## Technical Implementation
+
+### Context Capture
+
+```typescript
+// On recording start/end
+const captureContext = async (): Promise<PostcardContext> => {
+  const [weather, location] = await Promise.all([
+    getWeather(),                   // Weather API
+    getLocationName(),              // Reverse geocoding
+  ]);
+
+  return {
+    weather: weather.condition,
+    temperature: weather.temp,
+    temperatureUnit: 'F',
+    timeOfDay: getTimeOfDay(new Date()),
+    locationName: location.city,    // Just city/neighborhood, not address
+    capturedAt: new Date(),
+  };
+};
+
+const getTimeOfDay = (date: Date): string => {
+  const hour = date.getHours();
+  if (hour < 6) return 'night';
+  if (hour < 12) return 'morning';
+  if (hour < 17) return 'afternoon';
+  if (hour < 21) return 'evening';
+  return 'night';
+};
+```
+
+### Theme Rendering
+
+```typescript
+// PlaybackScreen.tsx
+const PostcardPlayback: React.FC<{ message: IVoiceMessage }> = ({ message }) => {
+  const { postcard } = message;
+  const theme = getThemeConfig(postcard?.theme || 'auto', postcard?.context);
+
+  return (
+    <View style={[styles.container, { backgroundColor: theme.backgroundColor }]}>
+      <LinearGradient colors={theme.gradientColors} style={styles.gradient}>
+
+        {/* Context badges */}
+        <View style={styles.contextRow}>
+          {postcard?.showWeather && (
+            <WeatherBadge weather={postcard.context?.weather} />
+          )}
+          {postcard?.showLocation && (
+            <LocationBadge location={postcard.context?.locationName} />
+          )}
+        </View>
+
+        {/* Decorations */}
+        {postcard?.decorations?.map(deco => (
+          <DecorationElement key={deco} type={deco} />
+        ))}
+
+        {/* Play button and waveform */}
+        <PlayButton audioUrl={message.audioUrl} />
+
+        {/* Label */}
+        {postcard?.label && (
+          <Text style={styles.label}>{postcard.label}</Text>
+        )}
+
+      </LinearGradient>
+    </View>
+  );
+};
+```
+
+### Auto-Theme Selection
+
+```typescript
+const getAutoTheme = (context?: PostcardContext): PostcardTheme => {
+  if (!context) return 'minimal';
+
+  const { timeOfDay, weather } = context;
+
+  // Weather overrides
+  if (weather === 'rainy' || weather === 'snowy') return 'cozy';
+
+  // Time-based
+  switch (timeOfDay) {
+    case 'morning': return 'dawn';
+    case 'afternoon': return 'daylight';
+    case 'evening': return 'golden_hour';
+    case 'night': return 'twilight';
+    default: return 'minimal';
+  }
+};
+```
+
+---
+
+## Privacy Considerations
+
+Location and context data requires careful handling:
+
+### Permissions
+
+- Request location permission for location name feature
+- Weather can use IP-based location (less precise, no permission needed)
+- All context features are opt-in
+
+### Data Storage
+
+- Store location as city/area name, not coordinates
+- Never store precise address
+- Context is optional—message works without it
+
+### User Controls
+
+- Global toggle: "Include context in postcards"
+- Per-message toggle: Remove location before sending
+- Clear location option: "Don't share where I am"
+
+---
+
+## Implementation Phases
+
+### Phase 1: Basic Postcard View
+- Playback screen with gradient backgrounds
+- Time-of-day auto-theme
+- Basic visual design
+
+### Phase 2: Context Capture
+- Weather integration (API)
+- Location name capture
+- Context display badges
+- Privacy controls
+
+### Phase 3: Sender Customization
+- Theme selector UI
+- Color palette options
+- Message labels
+- Decorative elements
+
+### Phase 4: Polish & Animation
+- Theme transitions
+- Ambient animations (floating elements, weather effects)
+- Sound-reactive visuals
+
+### Phase 5: Advanced
+- Custom theme creation
+- Shared theme library
+- Seasonal themes
+
+---
+
+## Design Principles
+
+### Keep Voice Central
+
+The postcard enhances but never overshadows the voice message. Visual elements should:
+- Create atmosphere, not distraction
+- Be subtle and tasteful
+- Support the emotional tone
+
+### Default to Beautiful
+
+Auto-selected themes should always look good. User customization is optional polish, not required effort.
+
+### Respect Privacy
+
+Location and context sharing is a feature, not a requirement. Always give users control.
+
+### Fast to Send
+
+Customization should never slow down sending. Quick-send with auto-defaults must be effortless.
+
+---
+
+## Fun Future Ideas
+
+- **Postcard Collections**: Save beautiful postcards from friends
+- **Postcard Templates**: Pre-made themes for occasions (birthday, travel, cozy night)
+- **Collaborative Postcards**: Friends contribute to a shared postcard
+- **AR Postcards**: View postcard in AR space?
+- **Postcard Printing**: Order physical prints of favorite audio postcards (with QR code to audio)
+
+---
+
+## Open Questions
+
+1. How prominent should context badges be? (Subtle vs. visible)
+2. Should postcards affect how messages appear in the inbox list?
+3. Allow animated backgrounds or keep them static for battery?
+4. Should recipients be able to change the theme for their viewing?
+5. Weather API choice—free tier limitations?
