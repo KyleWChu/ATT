@@ -222,26 +222,10 @@ Notifications are critical—a capsule that unlocks without notification defeats
 - Notification delivery failures
 
 **Mitigations**:
-1. **Retry with backoff**: If push fails, retry 3x with exponential backoff
-2. **In-app badge**: Update unread count even if push fails
-3. **Next-open check**: On app launch, check for unlocked-but-unseen capsules
-4. **Silent push + local notification**: Send silent push to trigger local notification (more reliable on iOS)
-
-```typescript
-const notifyCapsuleUnlock = async (capsule: VoiceMessage) => {
-  try {
-    await sendPushNotification(capsule.recipientId, {
-      title: 'Time Capsule Unlocked!',
-      body: `${capsule.sender.name}'s message is ready to play`,
-    });
-    capsule.timeCapsule.notificationSent = true;
-  } catch (error) {
-    // Queue for retry
-    await notificationRetryQueue.add({ capsuleId: capsule.id });
-  }
-  await capsule.save();
-};
-```
+1. Retry with backoff (3x with exponential delay)
+2. Update in-app badge even if push fails
+3. On app launch, check for unlocked-but-unseen capsules
+4. Use silent push to trigger local notification (more reliable on iOS)
 
 ### Storage & Retention
 
@@ -265,169 +249,38 @@ const notifyCapsuleUnlock = async (capsule: VoiceMessage) => {
 
 ### Clock & Timezone Accuracy
 
-**Server clock drift**: Ensure NTP sync on all servers. A 5-minute drift could cause early/late unlocks.
-
-**Timezone handling**:
-```typescript
-// Store unlock time in UTC
-const unlockAt = new Date(userSelectedDateTime);
-// If user selected "9am their time", convert:
-const unlockAtUTC = zonedTimeToUtc(userSelectedDateTime, recipientTimezone);
-
-// Display countdown in recipient's timezone
-const displayTime = utcToZonedTime(capsule.timeCapsule.unlockAt, recipientTimezone);
-```
-
-**Edge case**: Recipient changes timezone (e.g., travels). Options:
-1. Use original timezone (simpler, might unlock at "wrong" local time)
-2. Re-calculate based on current location (complex, potentially surprising)
-
-**Recommendation**: Lock to original recipient timezone. If they set "9am birthday", it unlocks at 9am in their home timezone even if they're traveling.
+- Ensure NTP sync on all servers (5-minute drift = early/late unlocks)
+- Store unlock time in UTC, convert from recipient's timezone
+- Display countdown in recipient's local timezone
+- **Recommendation**: Lock to original recipient timezone—if they travel, unlock still happens at their "home" time
 
 ### Access Control Security
 
-The unlock date must be enforced server-side, not just client-side.
-
-```typescript
-// Audio fetch endpoint
-app.get('/messages/:id/audio', async (req, res) => {
-  const message = await VoiceMessage.findById(req.params.id);
-
-  if (message.timeCapsule && !message.timeCapsule.isUnlocked) {
-    if (new Date() < message.timeCapsule.unlockAt) {
-      return res.status(403).json({
-        error: 'Time capsule locked',
-        unlockAt: message.timeCapsule.unlockAt
-      });
-    }
-    // Unlock if time has passed but flag not yet updated
-    message.timeCapsule.isUnlocked = true;
-    await message.save();
-  }
-
-  // Return signed URL for audio
-  return res.json({ audioUrl: getSignedUrl(message.audioKey) });
-});
-```
+Enforce unlock date server-side on the audio fetch endpoint:
+- Return 403 if `unlockAt > now`
+- Auto-unlock if time passed but flag not yet updated by job
+- Return signed URL only after unlock verification
 
 ---
 
 ## Alternative Approaches
 
-### Alternative A: Client-Side Unlock Enforcement
-
-Instead of server-enforced unlock, trust the client to hide content until unlock time.
-
-**How it works**:
-- Send all capsule data including audio URL immediately
-- Client checks local time and hides playback until unlock
-- Simpler backend, no scheduled jobs
-
-**Why we don't recommend this**:
-- Users can manipulate device clock
-- Bypassed by API inspection
-- Reduces "magic" of unlock moment
-- No reliable notification timing
-
-**When it might be acceptable**: If capsules are for fun/novelty only and security doesn't matter.
-
-### Alternative B: Recipient-Triggered Unlock
-
-Instead of calendar date, recipient chooses when to unlock.
-
-**How it works**:
-- Sender labels capsule: "Open when you need encouragement"
-- Recipient sees locked capsule with label
-- Recipient chooses when to unlock
-
-**Pros**:
-- More emotionally meaningful
-- No scheduling infrastructure needed
-- Sender doesn't need to guess timing
-
-**Cons**:
-- Loses "surprise" element
-- Recipient might forget about it
-- Different product behavior
-
-**Recommendation**: Consider this as a separate "Conditional Capsule" feature alongside time-based capsules.
-
-### Alternative C: Recurring Capsules
-
-Auto-resurface capsules on recurring dates (yearly anniversary).
-
-**How it works**:
-- Capsule unlocks, plays, then "re-locks" until next year
-- Or: Capsule triggers notification on anniversary but stays unlocked
-
-**Complexity**:
-- State machine: locked → unlocked → played → (wait 1 year) → resurface
-- Need to track "played this cycle"
-
-**Recommendation**: Defer to post-MVP. Simpler to let users create new capsules.
-
-### Alternative D: Batch Unlock Processing
-
-Instead of per-capsule jobs, process all unlocks in batches.
-
-**How it works**:
-- Single job runs every minute
-- Queries all capsules with `unlockAt <= now AND !isUnlocked`
-- Batch processes unlocks and notifications
-
-**Pros**:
-- Simpler job management
-- Easier to monitor
-
-**Cons**:
-- Less precise timing (up to 1-minute variance)
-- Large batches could cause notification delays
-
-**Recommendation**: This is actually the best approach for most scales. Use this for MVP.
+| Approach | Description | Tradeoffs |
+|----------|-------------|-----------|
+| **Client-Side Unlock** | Trust client to hide content until unlock time | Simpler but insecure—users can manipulate clock |
+| **Recipient-Triggered** | "Open when you need encouragement" | More meaningful but loses surprise; consider as separate "Conditional Capsule" feature |
+| **Recurring Capsules** | Auto-resurface yearly | Complex state machine; defer to post-MVP |
+| **Batch Processing** | Single job processes all due capsules every minute | **Recommended for MVP**—simpler than per-capsule jobs, 1-minute variance acceptable |
 
 ---
 
-## Testing Considerations
+## Testing & Monitoring
 
-### Unit Tests
-- Capsule creation with valid/invalid dates
-- Limit enforcement (5 capsules)
-- Timezone conversion accuracy
+**Key tests**: Timezone conversion accuracy, limit enforcement, end-to-end flow with time mocking, 10k simultaneous unlocks, recipient account deletion edge case
 
-### Integration Tests
-- End-to-end capsule flow: create → wait → unlock → notify
-- Use time mocking to simulate passage of time
-- Verify audio access blocked before unlock
+**Key metrics**: Capsules created/unlocked per day, notification delivery rate, time to first play
 
-### Load Testing
-- Simulate 10k capsules unlocking simultaneously
-- Verify notification system handles burst
-- Monitor database query performance
-
-### Edge Case Tests
-- Capsule recipient deletes account before unlock
-- Sender cancels while recipient is offline
-- Server restart during unlock processing
-
----
-
-## Monitoring & Observability
-
-### Key Metrics
-- Capsules created per day
-- Capsules unlocked per day
-- Notification delivery success rate
-- Time between unlock and first play
-
-### Alerts
-- Job hasn't run in >5 minutes
-- Notification failure rate >5%
-- Capsules stuck in "unlocking" state
-
-### Dashboards
-- Capsule creation trends
-- Popular unlock delay durations
-- Geographic distribution of capsules
+**Alerts**: Job not run in >5 min, notification failure >5%, capsules stuck in unlocking state
 
 ---
 

@@ -267,83 +267,13 @@ effect: {
 
 ### Transcription Interaction
 
-**Question**: Should transcription (STT) run on original audio or processed audio?
+**Recommended**: Transcribe original audio (best accuracy), then apply effects. Run transcription in parallel with effect processing, delete original after both complete.
 
-| Approach | Pros | Cons |
-|----------|------|------|
-| **Transcribe original, store processed** | Best accuracy | Need to keep original temporarily |
-| **Transcribe processed** | Simpler pipeline | Accuracy suffers (pitch/speed changes) |
-| **Transcribe both** | Fallback option | Double API cost |
+### Platform Strategy
 
-**Recommended approach**:
-```typescript
-const processMessage = async (audioUri: string, effect: EffectType) => {
-  // Run transcription on original (before effects)
-  const transcriptPromise = transcribeAudio(audioUri);
+**Recommendation**: FFmpeg via `react-native-ffmpeg` for MVP—consistent cross-platform behavior, well-documented. Native APIs (AVAudioEngine on iOS, Oboe on Android) can be added later for real-time preview optimization.
 
-  // Apply effects
-  const processedUri = await applyEffect(audioUri, effect);
-
-  // Wait for transcript
-  const transcript = await transcriptPromise;
-
-  // Delete original, keep processed
-  await deleteFile(audioUri);
-
-  return { processedUri, transcript };
-};
-```
-
-### Platform-Specific Considerations
-
-#### iOS
-- **AVAudioEngine**: Native, powerful, but complex API
-- **Accelerate framework**: Optimized DSP operations
-- **Best for**: Real-time preview during recording
-
-#### Android
-- **Oboe**: Low-latency audio library
-- **AudioEffect API**: Limited built-in effects
-- **Best for**: Use FFmpeg for consistency
-
-#### Cross-Platform Strategy
-
-```
-┌─────────────────────────────────────────────┐
-│              Effect Selection UI            │
-├─────────────────────────────────────────────┤
-│          React Native JavaScript            │
-├──────────────────┬──────────────────────────┤
-│   iOS Native     │    Android Native        │
-│  (AVAudioEngine) │   (Oboe / AudioTrack)   │
-└──────────────────┴──────────────────────────┘
-```
-
-**Alternative**: Use FFmpeg on both platforms for consistency, accept slightly worse performance.
-
-**Recommendation**: FFmpeg via `react-native-ffmpeg` for MVP. Consistent behavior, well-documented, handles all effects. Optimize with native code later if needed.
-
-### Real-Time Preview Architecture
-
-For live preview while recording:
-
-```typescript
-// Audio capture → Effect processing → Playback
-// Must happen in <10ms for real-time feel
-
-┌─────────┐    ┌─────────┐    ┌─────────┐
-│ Capture │ => │ Process │ => │  Play   │
-│  (mic)  │    │(effect) │    │(speaker)│
-└─────────┘    └─────────┘    └─────────┘
-    └────────── <10ms latency ──────────┘
-```
-
-**Challenges**:
-- Buffer size tradeoff: smaller = lower latency, but more CPU
-- Some effects (reverb) need lookahead, adding latency
-- Mobile CPUs throttle under sustained load
-
-**Solution**: Use native audio APIs for preview, FFmpeg for final processing.
+**Real-time preview challenge**: Must process in <10ms for good feel. Native APIs are better here since FFmpeg adds latency. Consider: native for preview, FFmpeg for final processing.
 
 ### App Size Impact
 
@@ -364,142 +294,22 @@ FFmpeg adds significant size to the app:
 
 ## Alternative Approaches
 
-### Alternative A: Server-Side Processing
-
-Process all audio on backend instead of device.
-
-```typescript
-// Mobile
-const effectUri = await api.processAudio(audioUri, 'chipmunk');
-
-// Backend
-app.post('/process-audio', async (req, res) => {
-  const processed = await ffmpeg(req.file)
-    .audioFilters(getEffectFilters(req.body.effect))
-    .toBuffer();
-  res.send(processed);
-});
-```
-
-**Pros**:
-- Smaller app size
-- Consistent results across devices
-- Easy to add new effects (no app update)
-- Simpler mobile code
-
-**Cons**:
-- Network latency (upload + process + download)
-- Server costs (CPU intensive)
-- No offline support
-- No real-time preview
-
-**When to use**: If app size is critical, or if you want to A/B test effects easily.
-
-### Alternative B: WebAssembly Audio Processing
-
-Run WASM audio processor in React Native via JSI.
-
-**Pros**:
-- Near-native performance
-- Single codebase for iOS/Android
-- Can run same code on web
-
-**Cons**:
-- Complex setup
-- Limited library ecosystem
-- Debugging is harder
-
-**When to use**: If building for web + mobile simultaneously.
-
-### Alternative C: Cloud-Based Effect Library
-
-Effects processed on device, but effect definitions fetched from server.
-
-```typescript
-// Fetch effect config
-const effects = await api.getEffects(); // Returns FFmpeg filter strings
-
-// Apply locally
-const processed = await ffmpeg(audio)
-  .audioFilters(effects.chipmunk.filters)
-  .save(outputUri);
-```
-
-**Pros**:
-- Add/update effects without app release
-- A/B test effect parameters
-- Seasonal effects easy to deploy
-
-**Cons**:
-- Network dependency for effect list
-- Need offline fallback
-
-**Recommendation**: Good hybrid approach for post-MVP. Cache effect configs locally.
-
-### Alternative D: AI-Generated Effects
-
-Use ML models for advanced voice transformation.
-
-**Examples**:
-- Voice cloning (make you sound like celebrity)
-- Emotion transfer (make sad voice sound happy)
-- Age transformation
-
-**Pros**:
-- Unique, differentiating features
-- More "magical" than DSP effects
-
-**Cons**:
-- Much larger models (50-100MB+)
-- Higher latency
-- Privacy concerns (voice biometrics)
-- Potential misuse
-
-**When to use**: As premium/experimental feature, with clear user consent.
+| Approach | When to Use | Tradeoffs |
+|----------|-------------|-----------|
+| **Server-Side Processing** | App size critical, want to A/B test effects | Adds latency, server costs, no offline |
+| **WebAssembly** | Building for web + mobile simultaneously | Complex setup, limited ecosystem |
+| **Cloud Effect Library** | Post-MVP: want to update effects without app release | Good hybrid—process locally, fetch effect configs from server (cache for offline) |
+| **AI Effects** | Premium feature with consent | Voice cloning, emotion transfer—larger models, privacy concerns |
 
 ---
 
-## Testing Considerations
+## Testing & Monitoring
 
-### Audio Quality Testing
-- A/B comparison: original vs. processed
-- Check for artifacts, clipping, distortion
-- Test with various input qualities (good mic vs. bad mic)
+**Key tests**: Audio quality A/B comparison, processing time by effect/length, low-end device performance (2GB RAM), cross-platform consistency, deterministic output
 
-### Performance Testing
-- Processing time by effect type and audio length
-- Memory usage during processing
-- Battery impact of real-time preview
+**Key metrics**: Effect usage by type, processing time distribution, failure rate by device/OS, effect user retention
 
-### Device Compatibility
-- Test on low-end devices (2GB RAM, older CPUs)
-- Test with different audio hardware
-- Verify behavior when interrupted (call, notification)
-
-### Effect Consistency
-- Same input should produce same output (deterministic)
-- Effects should sound the same on iOS and Android
-- Verify against reference recordings
-
----
-
-## Monitoring & Observability
-
-### Key Metrics
-- Effect usage by type (which are popular?)
-- Processing time distribution
-- Failure rate by device/OS
-- User retention: effect users vs. non-users
-
-### Error Tracking
-- FFmpeg errors with full command logged
-- Audio decode failures
-- Out-of-memory crashes during processing
-
-### Analytics
-- Effect selection funnel (opened picker → selected → sent)
-- Re-recording rate (do users preview and re-record?)
-- Effect combinations tried before settling
+**Track**: FFmpeg errors with full command, selection funnel (opened → selected → sent), re-recording rate
 
 ---
 

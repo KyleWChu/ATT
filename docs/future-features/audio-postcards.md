@@ -630,200 +630,25 @@ Consider using short keys for frequently transmitted fields, or define a schema 
 
 ## Alternative Approaches
 
-### Alternative A: Server-Side Theme Rendering
-
-Render postcard as image on server, send image to recipient.
-
-```typescript
-// Server generates postcard image
-app.get('/messages/:id/postcard', async (req, res) => {
-  const message = await Message.findById(req.params.id);
-  const image = await renderPostcardImage(message);
-  res.contentType('image/png').send(image);
-});
-```
-
-**Pros**:
-- Consistent rendering across devices
-- No theme assets needed on client
-- Can do complex graphics (e.g., custom fonts)
-
-**Cons**:
-- Server CPU cost
-- No animations
-- Larger payload (image vs. metadata)
-- Can't adapt to screen size
-
-**When to use**: For sharing postcards externally (social media, SMS)
-
-### Alternative B: Minimal Context (No External APIs)
-
-Skip weather/location APIs entirely—use only local data.
-
-**Available locally**:
-- Time of day
-- Day of week
-- Device motion (walking, stationary)
-- Audio characteristics (loud, quiet)
-
-```typescript
-const captureContextLocal = (): PostcardContext => {
-  return {
-    timeOfDay: getTimeOfDay(new Date()),
-    dayOfWeek: getDayOfWeek(new Date()),
-    isWeekend: isWeekend(new Date()),
-    // motion: await getMotionState(),  // Optional
-  };
-};
-```
-
-**Pros**:
-- No API costs
-- Works offline
-- No privacy concerns
-- Instant capture
-
-**Cons**:
-- Less contextual richness
-- No weather ambience
-- No location personalization
-
-**Recommendation**: Good fallback, but weather/location add significant value.
-
-### Alternative C: Recipient-Side Theme Selection
-
-Let recipient choose how to view the postcard, ignoring sender's theme.
-
-**Pros**:
-- Recipient controls their experience
-- Accessibility options (high contrast, no animation)
-- Personal preference
-
-**Cons**:
-- Sender loses creative control
-- "Postcard" metaphor breaks down
-- More UI complexity
-
-**Recommendation**: Offer as accessibility option, not default behavior.
-
-### Alternative D: AI-Generated Themes
-
-Use AI to generate unique theme based on message content/context.
-
-```typescript
-const generateTheme = async (context: PostcardContext, transcript: string): Promise<ThemeConfig> => {
-  const prompt = `Generate a color palette and mood for a voice message recorded at ${context.timeOfDay} in ${context.weather} weather. The message says: "${transcript}"`;
-
-  const response = await openai.complete(prompt);
-  return parseThemeConfig(response);
-};
-```
-
-**Pros**:
-- Every postcard is unique
-- Matches actual content/mood
-- Differentiating feature
-
-**Cons**:
-- AI costs per message
-- Inconsistent results
-- Latency
-- Potential inappropriate outputs
-
-**When to use**: As premium feature or special occasion option.
-
-### Alternative E: Location-Based Themes
-
-Auto-select theme based on location type.
-
-```typescript
-const getLocationTheme = async (lat: number, lon: number): Promise<PostcardTheme> => {
-  const placeType = await getPlaceType(lat, lon); // Uses Places API
-
-  switch (placeType) {
-    case 'beach': return 'sunny_beach';
-    case 'mountain': return 'mountain_vista';
-    case 'cafe': return 'cozy';
-    case 'park': return 'nature';
-    default: return 'minimal';
-  }
-};
-```
-
-**Pros**:
-- More contextually relevant
-- Delightful when accurate
-
-**Cons**:
-- Additional API calls (Places API)
-- Inaccurate place detection
-- Limited theme variety
-
-**When to use**: As enhancement to existing theme selection.
+| Approach | When to Use | Tradeoffs |
+|----------|-------------|-----------|
+| **Server-Side Rendering** | Sharing externally (social, SMS) | Consistent but no animations, larger payload |
+| **Minimal Context (Local Only)** | Fallback when APIs unavailable | Time/day only—good fallback but less rich |
+| **Recipient Theme Selection** | Accessibility option | Recipient controls view, but sender loses creative intent |
+| **AI-Generated Themes** | Premium feature | Unique per message, but costly, potentially inconsistent |
+| **Location-Based Themes** | Enhancement | Beach/mountain/cafe auto-themes—delightful when accurate |
 
 ---
 
-## Testing Considerations
+## Testing & Monitoring
 
-### API Integration Tests
-- Weather API response parsing
-- Geocoding accuracy
-- Rate limit handling
-- Cache hit/miss scenarios
+**Key tests**: API response parsing, cache hit/miss, offline context capture with deferred enrichment, theme rendering across screen sizes, 60fps animation target, permission denied edge cases
 
-### Offline Tests
-- Context capture without network
-- Deferred enrichment on upload
-- Theme loading from cache
+**Key metrics**: % messages with weather/location context, API latency, cache hit rates, theme selection distribution, customization rate, playback render time
 
-### Visual Tests
-- Theme rendering on different screen sizes
-- Dark mode compatibility
-- Animation performance (60fps target)
-- Memory usage with complex decorations
+**Alerts**: Weather API error >10%, geocoding latency >2s, theme asset download failures
 
-### Edge Cases
-- Location permission denied
-- Weather API returns unexpected condition
-- Very long location names (truncation)
-- Rapid theme switching
-
-### User Flow Tests
-- Quick send (no customization)
-- Full customization flow
-- Theme preview accuracy
-
----
-
-## Monitoring & Observability
-
-### Key Metrics
-
-**Context Capture**:
-- % of messages with weather context
-- % of messages with location context
-- API latency (weather, geocoding)
-- Cache hit rates
-
-**Theme Usage**:
-- Theme selection distribution
-- Customization rate (default vs. custom)
-- Decoration usage frequency
-
-**Performance**:
-- Playback screen render time
-- Animation frame rate
-- Memory usage by theme
-
-### Alerts
-- Weather API error rate >10%
-- Geocoding API latency >2s
-- Theme asset download failures
-
-### Cost Tracking
-- API calls per day (weather, geocoding)
-- Estimated monthly API costs
-- Cache effectiveness (calls saved)
+**Cost tracking**: API calls per day, cache effectiveness (calls saved)
 
 ---
 

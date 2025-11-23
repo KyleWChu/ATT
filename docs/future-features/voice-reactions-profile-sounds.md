@@ -487,174 +487,25 @@ await User.findByIdAndUpdate(userId, {
 
 ## Alternative Approaches
 
-### Alternative A: Emoji + Voice Hybrid
-
-Instead of pure voice reactions, combine emoji selection with optional voice.
-
-```typescript
-interface IHybridReaction {
-  emoji: string;              // Required: 😂, ❤️, etc.
-  voiceUrl?: string;          // Optional: voice "interpretation"
-  duration?: number;
-}
-```
-
-**UX**:
-1. Tap emoji to send just emoji (instant)
-2. Long-press emoji to record voice version of that emoji
-
-**Pros**:
-- Faster for quick reactions
-- Familiar emoji UX
-- Voice adds personality without requiring it
-- Can show emoji counts without fetching audio
-
-**Cons**:
-- Less voice-first
-- More complex UI
-
-**Recommendation**: Consider as accessibility/convenience option alongside pure voice.
-
-### Alternative B: Reaction Sound Library
-
-Instead of recording reactions, select from a library of sounds.
-
-**Options**:
-- Sound effects (applause, airhorn, sad trombone)
-- Voice clips recorded by voice actors
-- User's own saved reactions
-
-**Pros**:
-- Faster to send
-- No recording anxiety
-- Consistent quality
-
-**Cons**:
-- Less personal
-- Less authentic
-
-**Recommendation**: Offer as supplement to recorded reactions, not replacement.
-
-### Alternative C: Profile Sound as Audio Avatar
-
-Generate unique audio "avatar" from user's voice characteristics.
-
-**How it works**:
-1. User records 10 seconds of speech
-2. ML model extracts voice characteristics
-3. Generate unique tone/chord based on voice
-4. This becomes their audio avatar
-
-**Pros**:
-- Unique per user
-- Privacy preserving (not actual voice)
-- Consistent length
-
-**Cons**:
-- Complex ML implementation
-- Less personal than real voice
-
-**When to use**: As option for privacy-conscious users.
-
-### Alternative D: Separate Reactions Collection with TTL
-
-Auto-delete reactions after time period.
-
-```typescript
-// MongoDB TTL index
-ReactionsSchema.index({ createdAt: 1 }, { expireAfterSeconds: 30 * 24 * 60 * 60 }); // 30 days
-```
-
-**Pros**:
-- Automatic storage cleanup
-- Reactions feel ephemeral/casual
-- Reduces long-term storage costs
-
-**Cons**:
-- Users might expect reactions to persist
-- Can't look back at old reactions
-
-**Recommendation**: Don't auto-delete by default, but consider for storage-constrained deployments.
-
-### Alternative E: Reaction Threads
-
-Allow reactions to reactions (conversation branching).
-
-```typescript
-interface IVoiceReaction {
-  messageId?: string;         // Reaction to message
-  parentReactionId?: string;  // Reaction to reaction
-}
-```
-
-**Pros**:
-- More conversational
-- Fun back-and-forth
-
-**Cons**:
-- UI complexity
-- Potential for deep nesting
-- Storage implications
-
-**Recommendation**: Limit to one level of nesting if implemented.
+| Approach | Description | Recommendation |
+|----------|-------------|----------------|
+| **Emoji + Voice Hybrid** | Tap emoji for instant, long-press to record voice version | Good accessibility option alongside pure voice |
+| **Sound Library** | Pre-made sounds (applause, airhorn) or saved personal reactions | Supplement, not replacement—less personal |
+| **Audio Avatar** | ML-generated tone from voice characteristics | Privacy option for those who don't want real voice |
+| **TTL Reactions** | Auto-delete after 30 days via MongoDB TTL index | Don't default to this—users expect persistence |
+| **Reaction Threads** | React to reactions | Limit to one level if implemented—avoid nesting chaos |
 
 ---
 
-## Testing Considerations
+## Testing & Monitoring
 
-### Reaction Flow Tests
-- Record and send reaction
-- Multiple reactions on same message
-- Reaction playback order
-- Reaction deletion (if supported)
+**Key tests**: Reaction flow (record → send → playback), cache invalidation on profile sound update, 100 messages × 10 reactions performance, concurrent update edge cases
 
-### Profile Sound Tests
-- Record, preview, save flow
-- Cache invalidation on update
-- Playback in various contexts (profile, friend list, reactions)
+**Key metrics**: Reactions per day/message, recording abandonment, playback completion, % users with profile sound, cache hit rate
 
-### Performance Tests
-- Load conversation with 100 messages, each with 10 reactions
-- Profile sound prefetch performance
-- Memory usage with many cached sounds
+**Alerts**: Upload failure >5%, cache miss >20%, playback errors spike
 
-### Edge Cases
-- Reaction while message is deleted
-- Profile sound update while another user is playing old version
-- Network failure during reaction upload
-- Max reactions limit handling
-
-### Audio Quality Tests
-- Various recording environments (quiet, noisy)
-- Different device microphones
-- Compression artifacts at 3 second duration
-
----
-
-## Monitoring & Observability
-
-### Key Metrics
-
-**Reactions**:
-- Reactions sent per day
-- Reactions per message (distribution)
-- Recording abandonment rate
-- Playback completion rate
-
-**Profile Sounds**:
-- % of users with profile sound set
-- Profile sound update frequency
-- Playback rate (how often are profile sounds actually heard?)
-
-### Alerts
-- Reaction upload failure rate >5%
-- Profile sound cache miss rate >20%
-- Audio playback errors spike
-
-### User Research
-- Survey: Do voice reactions feel more personal than emoji?
-- A/B test: Engagement with/without reaction feature
-- Qualitative: What do users record as profile sounds?
+**User research**: Do voice reactions feel more personal than emoji? A/B test engagement.
 
 ---
 
