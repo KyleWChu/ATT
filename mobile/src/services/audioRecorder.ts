@@ -91,7 +91,7 @@ export type MaxDurationReachedCallback = () => void;
 // ═════════════════════════════════════════════════════════════════════════════
 
 class AudioRecorderService {
-  private audioRecorderPlayer: AudioRecorderPlayer;
+  private audioRecorderPlayer: typeof AudioRecorderPlayer;
   private recordingPath: string | null = null;
   private isRecording = false;
   private isPlaying = false;
@@ -211,7 +211,7 @@ class AudioRecorderService {
         // iOS AAC settings (PCM settings removed - only use for 'lpcm' format)
         AVEncoderAudioQualityKeyIOS: AVEncoderAudioQualityIOSType.high,
         AVNumberOfChannelsKeyIOS: 1, // Mono
-        AVFormatIDKeyIOS: 'aac', // AAC audio in M4A container
+        AVFormatIDKeyIOS: 'aac' as const, // AAC audio in M4A container
         AVSampleRateKeyIOS: 32000, // 32kHz sample rate
       };
 
