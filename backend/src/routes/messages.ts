@@ -518,17 +518,7 @@ router.post(
 
       // Step 10: Return message object with audioUrl
       res.status(201).json({
-        message: {
-          messageID: messageResponse.messageID,
-          groupID: messageResponse.groupID,
-          senderID: messageResponse.senderID,
-          senderPhoneNumber: messageResponse.senderPhoneNumber,
-          duration: messageResponse.duration,
-          timestamp: messageResponse.timestamp,
-          expiresAt: messageResponse.expiresAt,
-          playedBy: messageResponse.playedBy,
-          transcript: messageResponse.transcript,
-        },
+        message: messageResponse,
         audioUrl: messageResponse.audioUrl,
       });
     } catch (error) {
