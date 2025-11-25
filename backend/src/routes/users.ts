@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { z } from 'zod';
-import { authMiddleware, AuthenticatedRequest } from '../middleware/auth';
+import { authMiddleware } from '../middleware/auth';
 import { User } from '../models/User';
 
 const router = Router();
@@ -71,7 +71,7 @@ interface ErrorResponse {
 router.post(
   '/users/check-phones',
   authMiddleware,
-  async (req: AuthenticatedRequest, res: Response<CheckPhonesResponse | ErrorResponse>) => {
+  async (req: Request, res: Response<CheckPhonesResponse | ErrorResponse>) => {
     try {
       // Validate request body
       const parseResult = CheckPhonesSchema.safeParse(req.body);

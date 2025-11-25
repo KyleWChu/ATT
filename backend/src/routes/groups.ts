@@ -9,7 +9,6 @@ import { PendingInvite } from '../models/PendingInvite';
 import {
   populateMemberPhoneNumbers,
   isUserMemberOfGroup,
-  validatePhoneNumbersRegistered,
   UserSelectType,
 } from '../helpers/groupHelpers';
 

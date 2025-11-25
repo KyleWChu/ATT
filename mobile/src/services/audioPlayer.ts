@@ -99,8 +99,11 @@ export async function setupPlayer(): Promise<void> {
       // Compact capabilities (lock screen)
       compactCapabilities: [Capability.Play, Capability.Pause, Capability.SkipToNext],
 
-      // Continue playing when app is killed (iOS)
-      appKilledPlaybackBehavior: AppKilledPlaybackBehavior.ContinuePlayback,
+      // Android options
+      android: {
+        // Continue playing when app is killed
+        appKilledPlaybackBehavior: AppKilledPlaybackBehavior.ContinuePlayback,
+      },
     });
 
     // Set repeat mode to off (don't loop queue)
@@ -148,10 +151,10 @@ function setupEventListeners(): void {
 
   // Track change event - fires when moving to next/previous track
   const trackChangeSubscription = TrackPlayer.addEventListener(Event.PlaybackTrackChanged, async (event) => {
-    // event.track is the NEW track index
-    // event.lastTrack is the PREVIOUS track index (can be undefined)
-    const currentIndex = event.track ?? 0;
-    const previousIndex = event.lastTrack ?? null;
+    // event.nextTrack is the NEW track index
+    // event.track is the PREVIOUS track index (can be null)
+    const currentIndex = event.nextTrack ?? 0;
+    const previousIndex = event.track ?? null;
 
     console.log(
       `[AudioPlayer] Track changed: ${previousIndex} → ${currentIndex}`
