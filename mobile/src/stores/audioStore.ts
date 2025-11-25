@@ -141,7 +141,7 @@ export const useAudioStore = create<AudioState>((set, get) => {
 
   /**
    * Handle track change event from TrackPlayer
-   * Marks previous message as played when moving to next track
+   * Marks current message as played immediately when it starts playing
    */
   const handleTrackChange = async (
     currentIndex: number,
@@ -155,28 +155,25 @@ export const useAudioStore = create<AudioState>((set, get) => {
     // Update current track index
     set({ currentTrackIndex: currentIndex });
 
-    // Mark previous message as played
-    if (previousIndex !== null && previousIndex < messages.length) {
-      const previousMessage = messages[previousIndex];
-      await markMessageAsPlayed(previousMessage.messageID);
-    }
-
-    // Check if we've reached the end of the queue
-    if (currentIndex >= messages.length - 1) {
-      console.log('[Audio Store] Reached last message in queue');
-    }
-
     // Check if playback has finished (currentIndex is beyond queue)
     // This happens when the last track finishes naturally
     if (currentIndex >= messages.length) {
       console.log('[Audio Store] Playback finished - all messages played');
       set({ hasFinished: true, isPlaying: false });
+      return;
+    }
 
-      // Mark last message as played
-      if (messages.length > 0) {
-        const lastMessage = messages[messages.length - 1];
-        await markMessageAsPlayed(lastMessage.messageID);
-      }
+    // Mark CURRENT message as played immediately when it starts
+    // This ensures messages are marked as "heard" the moment playback begins
+    if (currentIndex < messages.length) {
+      const currentMessage = messages[currentIndex];
+      console.log(`[Audio Store] Marking message ${currentIndex + 1}/${messages.length} as played immediately`);
+      await markMessageAsPlayed(currentMessage.messageID);
+    }
+
+    // Check if we've reached the last message in the queue
+    if (currentIndex >= messages.length - 1) {
+      console.log('[Audio Store] Now playing last message in queue');
     }
   };
 
@@ -246,6 +243,11 @@ export const useAudioStore = create<AudioState>((set, get) => {
           isPlaying: true,
           currentTrackIndex: 0,
         });
+
+        // Mark the first message as played immediately
+        // (Track change event may not fire for index 0)
+        console.log('[Audio Store] Marking first message as played immediately');
+        await markMessageAsPlayed(messages[0].messageID);
 
         console.log('[Audio Store] Play All started successfully');
       } catch (error: any) {
@@ -344,6 +346,10 @@ export const useAudioStore = create<AudioState>((set, get) => {
           isPlaying: true,
           currentTrackIndex: 0,
         });
+
+        // Mark the first message as played immediately
+        console.log('[Audio Store] Marking first message as played immediately (replay)');
+        await markMessageAsPlayed(messages[0].messageID);
 
         console.log('[Audio Store] Replay started');
       } catch (error: any) {

@@ -181,6 +181,15 @@ class AudioRecorderService {
     this.ensureInitialized();
     try {
       // ─────────────────────────────────────────────────────────────────────
+      // STEP 0: Check if already recording
+      // ─────────────────────────────────────────────────────────────────────
+
+      if (this.isRecording) {
+        console.warn('[AudioRecorder] Already recording, ignoring startRecording call');
+        return;
+      }
+
+      // ─────────────────────────────────────────────────────────────────────
       // STEP 1: Check permissions
       // ─────────────────────────────────────────────────────────────────────
 
@@ -222,8 +231,19 @@ class AudioRecorderService {
       this.recordingProgressCallback = onProgress || null;
       this.maxDurationReachedCallback = onMaxDurationReached || null;
 
+      // Remove any existing listener first to prevent multiple listeners
+      this.audioRecorderPlayer.removeRecordBackListener();
+
       this.audioRecorderPlayer.addRecordBackListener((e: RecordBackType) => {
         const currentPosition = e.currentPosition;
+
+        console.log('[AudioRecorder] Progress callback - currentPosition:', currentPosition, 'ms, isRecording:', this.isRecording);
+
+        // Safety check: ignore callbacks if not recording
+        if (!this.isRecording) {
+          console.log('[AudioRecorder] Ignoring progress callback - not recording');
+          return;
+        }
 
         // Check if max duration reached (5 minutes)
         if (currentPosition >= MAX_RECORDING_DURATION_MS) {

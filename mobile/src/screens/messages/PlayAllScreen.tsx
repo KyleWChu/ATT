@@ -429,34 +429,36 @@ export default function PlayAllScreen() {
 
         {/* Playback Controls */}
         <View style={styles.controls}>
-          {/* Speed Menu */}
-          <Menu
-            visible={speedMenuVisible}
-            onDismiss={() => setSpeedMenuVisible(false)}
-            anchor={
-              <Button
-                mode="outlined"
-                onPress={() => setSpeedMenuVisible(true)}
-                style={styles.speedButton}
-                labelStyle={styles.speedButtonLabel}
-                compact
-              >
-                {formatRate(playbackRate)}
-              </Button>
-            }
-            anchorPosition="top"
-          >
-            {PLAYBACK_SPEEDS.map((speed) => (
-              <Menu.Item
-                key={speed}
-                onPress={() => handleSpeedSelect(speed)}
-                title={formatRate(speed)}
-                titleStyle={speed === playbackRate ? styles.selectedSpeed : undefined}
-              />
-            ))}
-          </Menu>
+          {/* Speed Menu (Left) */}
+          <View style={styles.leftControl}>
+            <Menu
+              visible={speedMenuVisible}
+              onDismiss={() => setSpeedMenuVisible(false)}
+              anchor={
+                <Button
+                  mode="outlined"
+                  onPress={() => setSpeedMenuVisible(true)}
+                  style={styles.speedButton}
+                  labelStyle={styles.speedButtonLabel}
+                  compact
+                >
+                  {formatRate(playbackRate)}
+                </Button>
+              }
+              anchorPosition="top"
+            >
+              {PLAYBACK_SPEEDS.map((speed) => (
+                <Menu.Item
+                  key={speed}
+                  onPress={() => handleSpeedSelect(speed)}
+                  title={formatRate(speed)}
+                  titleStyle={speed === playbackRate ? styles.selectedSpeed : undefined}
+                />
+              ))}
+            </Menu>
+          </View>
 
-          {/* Play/Pause Button (Large, Center) */}
+          {/* Play/Pause Button (Center) */}
           <IconButton
             icon={isPlaying ? 'pause-circle' : 'play-circle'}
             size={80}
@@ -465,15 +467,17 @@ export default function PlayAllScreen() {
             style={styles.playPauseButton}
           />
 
-          {/* Skip Next Button */}
-          <IconButton
-            icon="skip-next"
-            size={48}
-            iconColor="#6200ee"
-            onPress={handleSkipNext}
-            disabled={currentTrackIndex === messageCount - 1}
-            style={styles.skipButton}
-          />
+          {/* Skip Next Button (Right) */}
+          <View style={styles.rightControl}>
+            <IconButton
+              icon="skip-next"
+              size={48}
+              iconColor="#6200ee"
+              onPress={handleSkipNext}
+              disabled={currentTrackIndex === messageCount - 1}
+              style={styles.skipButton}
+            />
+          </View>
         </View>
 
         {/* Close Button */}
@@ -649,21 +653,26 @@ const styles = StyleSheet.create({
   // Playback Controls
   controls: {
     flexDirection: 'row',
-    justifyContent: 'center',
+    justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 32,
-    position: 'relative',
+    paddingHorizontal: 20,
+  },
+  leftControl: {
+    flex: 1,
+    alignItems: 'flex-start',
+  },
+  rightControl: {
+    flex: 1,
+    alignItems: 'flex-end',
   },
   playPauseButton: {
     margin: 0,
   },
   skipButton: {
-    position: 'absolute',
-    right: 60,
+    margin: 0,
   },
   speedButton: {
-    position: 'absolute',
-    left: 60,
     minWidth: 56,
     borderColor: '#6200ee',
   },
