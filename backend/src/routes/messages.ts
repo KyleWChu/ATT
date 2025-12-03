@@ -9,8 +9,10 @@ import { User } from '../models/User';
 import { isUserMemberOfGroup } from '../helpers/groupHelpers';
 import { formatMessageWithAudioUrl, formatMessagesWithAudioUrls } from '../helpers/messageHelpers';
 import { generateS3Key, generatePresignedPutUrl, verifyS3ObjectExists, downloadS3Object } from '../services/s3';
+import { sendPushNotificationToMultipleDevices } from '../services/firebase';
 import { S3_PRESIGNED_PUT_EXPIRY_SECONDS, AUDIO_MAX_DURATION_SECONDS } from '../constants';
 import { Readable } from 'stream';
+import { IGroup } from '../models/Group';
 
 /**
  * ╔══════════════════════════════════════════════════════════════════════════╗
@@ -84,6 +86,100 @@ import { Readable } from 'stream';
  */
 
 const router = Router();
+
+// ═════════════════════════════════════════════════════════════════════════════
+// HELPER FUNCTIONS
+// ═════════════════════════════════════════════════════════════════════════════
+
+/**
+ * Send push notifications to all group members (except sender)
+ *
+ * Fetches device tokens for all members and sends a notification about the new message.
+ * This runs asynchronously and does not block the HTTP response.
+ *
+ * @param group - The group where the message was sent
+ * @param senderUserId - The user ID of the sender (excluded from notifications)
+ * @param senderPhoneNumber - Phone number of the sender (for notification body)
+ * @param messageId - The message ID (for deep linking)
+ */
+async function sendNotificationsToGroupMembers(
+  group: IGroup,
+  senderUserId: string,
+  senderPhoneNumber: string,
+  messageId: string
+): Promise<void> {
+  try {
+    // Get all member user IDs except the sender
+    const recipientUserIds = group.members
+      .filter((member) => member.userID !== senderUserId)
+      .map((member) => member.userID);
+
+    if (recipientUserIds.length === 0) {
+      console.log('ℹ️  No recipients for notification (sender is only member):', {
+        groupID: group.groupID,
+        groupName: group.name,
+      });
+      return;
+    }
+
+    // Fetch all recipients' device tokens
+    const recipients = await User.find({
+      userID: { $in: recipientUserIds },
+    }).select('userID deviceTokens');
+
+    // Collect all device tokens from all recipients
+    const allDeviceTokens: string[] = [];
+    recipients.forEach((recipient) => {
+      const tokens = recipient.deviceTokens.map((dt) => dt.token);
+      allDeviceTokens.push(...tokens);
+    });
+
+    if (allDeviceTokens.length === 0) {
+      console.log('ℹ️  No device tokens registered for group members:', {
+        groupID: group.groupID,
+        groupName: group.name,
+        recipientCount: recipients.length,
+      });
+      return;
+    }
+
+    // Send notification to all devices
+    const notificationPayload = {
+      title: 'New voice message',
+      body: `${senderPhoneNumber} sent a message to ${group.name}`,
+      data: {
+        type: 'new_message',
+        groupId: group.groupID,
+        groupName: group.name,
+        senderPhone: senderPhoneNumber,
+        messageId: messageId,
+      },
+    };
+
+    const result = await sendPushNotificationToMultipleDevices(allDeviceTokens, notificationPayload);
+
+    console.log('✅ Notifications sent to group members:', {
+      timestamp: new Date().toISOString(),
+      groupID: group.groupID,
+      groupName: group.name,
+      recipientCount: recipients.length,
+      deviceCount: allDeviceTokens.length,
+      successCount: result.successCount,
+      failureCount: result.failureCount,
+    });
+  } catch (error) {
+    console.error('❌ Failed to send notifications to group members:', {
+      timestamp: new Date().toISOString(),
+      groupID: group.groupID,
+      error: error instanceof Error ? error.message : 'Unknown error',
+    });
+    // Don't throw - notification failures should not block message creation
+  }
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// REQUEST/RESPONSE SCHEMAS
+// ═════════════════════════════════════════════════════════════════════════════
 
 /**
  * Request Body Schema for POST /messages/upload
@@ -506,17 +602,15 @@ router.post(
       // Step 9: Format message response with presigned GET URL
       const messageResponse = await formatMessageWithAudioUrl(message, sender.phoneNumber);
 
-      // TODO: Task #28 - Trigger push notifications to group members
-      // const notificationPromises = group.members
-      //   .filter((member) => member.userID !== userId) // Don't notify sender
-      //   .map((member) => sendPushNotification(member.userID, {
-      //     title: 'New voice message',
-      //     body: `${sender.phoneNumber} sent a message to ${group.name}`,
-      //     data: { groupID, messageID }
-      //   }));
-      // await Promise.allSettled(notificationPromises); // Don't block response on notification failures
+      // Step 10: Send push notifications to group members (non-blocking)
+      // Don't await - send notifications in background to avoid blocking response
+      sendNotificationsToGroupMembers(group, userId, sender.phoneNumber, messageID)
+        .catch((error) => {
+          // Log error but don't fail the request
+          console.error('❌ Failed to send notifications (non-critical):', error);
+        });
 
-      // Step 10: Return message object with audioUrl
+      // Step 11: Return message object with audioUrl
       res.status(201).json({
         message: messageResponse,
         audioUrl: messageResponse.audioUrl,

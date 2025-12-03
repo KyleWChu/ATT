@@ -531,8 +531,9 @@ If timeline needs compression:
 
 ---
 
-**Last Updated:** 2025-11-19
-**Status:** Phase 8 partially complete - Docker & AWS Setup (Tasks #64, #65, #66, #67 ✅)
+**Last Updated:** 2025-11-29
+**Status:** Phase 6 - Push Notifications Complete (Tasks #26, #27, #28, #54 ✅)
+**Completed:** Backend FCM integration via Firebase Admin SDK, mobile notification service with @react-native-firebase/messaging, POST /notifications/register endpoint, notification sending on message creation
 **Deferred:** Tasks #68-70 (VPC, ALB, ECS deployment) - no users yet, focus on MVP features instead
-**Next:** TBD - awaiting direction on next MVP feature priority
+**Next:** Tasks #55-56 (notification registration after auth, deep linking) OR other MVP features
 
