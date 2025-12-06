@@ -3,6 +3,7 @@ import React
 import ReactAppDependencyProvider
 import Firebase
 import FirebaseAuth
+import FirebaseMessaging
 
 @UIApplicationMain
 public class AppDelegate: ExpoAppDelegate {
@@ -15,6 +16,17 @@ public class AppDelegate: ExpoAppDelegate {
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
   ) -> Bool {
+    print("🚀 [AppDelegate] Application launching...")
+
+    // Initialize Firebase FIRST before anything else
+    FirebaseApp.configure()
+    print("🔥 [AppDelegate] Firebase configured successfully")
+    print("🔥 [AppDelegate] Firebase app name: \(FirebaseApp.app()?.name ?? "nil")")
+
+    // Register for remote notifications (required for Firebase Phone Auth)
+    print("📲 [AppDelegate] Registering for remote notifications...")
+    application.registerForRemoteNotifications()
+
     let delegate = ReactNativeDelegate()
     let factory = ExpoReactNativeFactory(delegate: delegate)
     delegate.dependencyProvider = RCTAppDependencyProvider()
@@ -60,8 +72,16 @@ public class AppDelegate: ExpoAppDelegate {
     _ application: UIApplication,
     didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data
   ) {
+    print("✅ [AppDelegate] didRegisterForRemoteNotificationsWithDeviceToken called")
+    print("✅ [AppDelegate] Device token length: \(deviceToken.count) bytes")
+
     // Forward to Firebase Auth for Phone Authentication
     Auth.auth().setAPNSToken(deviceToken, type: .unknown)
+    print("✅ [AppDelegate] APNs token set in Firebase Auth")
+
+    // Forward to Firebase Messaging for Push Notifications
+    Messaging.messaging().apnsToken = deviceToken
+    print("✅ [AppDelegate] APNs token set in Firebase Messaging")
 
     // Also forward to parent for other push notification handling
     super.application(application, didRegisterForRemoteNotificationsWithDeviceToken: deviceToken)
@@ -72,7 +92,9 @@ public class AppDelegate: ExpoAppDelegate {
     _ application: UIApplication,
     didFailToRegisterForRemoteNotificationsWithError error: Error
   ) {
-    print("Failed to register for remote notifications: \(error.localizedDescription)")
+    print("❌ [AppDelegate] didFailToRegisterForRemoteNotificationsWithError called")
+    print("❌ [AppDelegate] Error: \(error.localizedDescription)")
+    print("❌ [AppDelegate] Full error: \(error)")
     super.application(application, didFailToRegisterForRemoteNotificationsWithError: error)
   }
 
@@ -82,12 +104,17 @@ public class AppDelegate: ExpoAppDelegate {
     didReceiveRemoteNotification userInfo: [AnyHashable: Any],
     fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void
   ) {
+    print("📱 [AppDelegate] didReceiveRemoteNotification called")
+    print("📱 [AppDelegate] Notification payload: \(userInfo)")
+
     // Forward to Firebase Auth - this handles the silent push for Phone Auth
     if Auth.auth().canHandleNotification(userInfo) {
+      print("📱 [AppDelegate] Firebase Auth handled the notification")
       completionHandler(.noData)
       return
     }
 
+    print("📱 [AppDelegate] Forwarding notification to parent")
     // Forward to parent for other notification handling
     super.application(application, didReceiveRemoteNotification: userInfo, fetchCompletionHandler: completionHandler)
   }
