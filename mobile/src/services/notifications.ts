@@ -111,19 +111,15 @@ export async function getDeviceToken(): Promise<string | null> {
   try {
     // Register for remote notifications (iOS requirement)
     if (Platform.OS === 'ios') {
-      console.log('[Notifications] Registering device for remote messages...');
       await messaging().registerDeviceForRemoteMessages();
-      console.log('[Notifications] Device registered for remote messages');
 
       // Wait a bit for APNs registration to complete
       // This gives time for didRegisterForRemoteNotificationsWithDeviceToken to be called
-      console.log('[Notifications] Waiting for APNs registration to complete...');
       await new Promise(resolve => setTimeout(resolve, 1000));
     }
 
     // Check if messaging is supported
     const isSupported = await messaging().isDeviceRegisteredForRemoteMessages;
-    console.log('[Notifications] Device registered for remote messages:', isSupported);
 
     if (!isSupported && __DEV__) {
       console.warn('[Notifications] Device not registered for remote messages (might be simulator)');
@@ -137,18 +133,14 @@ export async function getDeviceToken(): Promise<string | null> {
     while (!token && attempts < maxAttempts) {
       attempts++;
       try {
-        console.log(`[Notifications] Attempting to get FCM token (attempt ${attempts}/${maxAttempts})...`);
         token = await messaging().getToken();
 
-        if (token) {
-          console.log('[Notifications] FCM token obtained:', token?.substring(0, 20) + '...');
+        if (token && __DEV__) {
+          console.log('[Notifications] FCM token obtained');
         }
       } catch (err: any) {
-        console.warn(`[Notifications] Attempt ${attempts} failed:`, err.message);
-
         if (attempts < maxAttempts) {
           // Wait before retrying
-          console.log('[Notifications] Waiting before retry...');
           await new Promise(resolve => setTimeout(resolve, 2000));
         } else {
           throw err;

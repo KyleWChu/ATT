@@ -69,13 +69,9 @@ export const authService = {
       }
 
       // Send SMS verification code via Firebase
-      console.log('[Auth] About to call Firebase signInWithPhoneNumber for:', phoneNumber);
-      console.log('[Auth] Firebase app configured:', auth().app ? 'YES' : 'NO');
-
       const confirmation = await auth().signInWithPhoneNumber(phoneNumber);
 
-      console.log('[Auth] Verification code sent successfully to:', phoneNumber);
-      console.log('[Auth] Confirmation object received:', !!confirmation);
+      console.log('[Auth] Verification code sent to:', phoneNumber);
       return confirmation;
     } catch (error: any) {
       console.error('[Auth] Failed to send verification code:', error);

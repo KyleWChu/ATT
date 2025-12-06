@@ -167,18 +167,13 @@ export default function PhoneVerificationScreen() {
       // ───────────────────────────────────────────────────────────────────────
       // STEP 6: Register device for push notifications (Task #55)
       // ───────────────────────────────────────────────────────────────────────
-      console.log('[PhoneVerificationScreen] Requesting notification permissions...');
       try {
         // Request permissions first (iOS will show system dialog)
         const hasPermission = await notificationService.requestPermission();
 
         if (hasPermission) {
-          console.log('[PhoneVerificationScreen] Notification permission granted');
           // Register device token with backend
           await notificationService.registerDeviceWithBackend();
-          console.log('[PhoneVerificationScreen] Device registered for notifications successfully');
-        } else {
-          console.warn('[PhoneVerificationScreen] Notification permission denied by user');
         }
       } catch (notifError) {
         // Don't block login if notification registration fails
