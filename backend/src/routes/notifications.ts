@@ -114,16 +114,23 @@ router.post(
       } else {
         // New token - check if we need to enforce token limit
         if (user.deviceTokens.length >= MAX_TOKENS_PER_USER) {
-          // Sort by lastUsed to find oldest token
-          user.deviceTokens.sort((a, b) => a.lastUsed.getTime() - b.lastUsed.getTime());
+          // Find oldest token without mutating the array during iteration
+          const sortedTokens = [...user.deviceTokens].sort(
+            (a, b) => a.lastUsed.getTime() - b.lastUsed.getTime()
+          );
+          const oldestToken = sortedTokens[0];
 
-          // Remove oldest token
-          const removedToken = user.deviceTokens.shift();
+          // Remove oldest token from the array
+          const oldestIndex = user.deviceTokens.findIndex((t) => t.token === oldestToken.token);
+          if (oldestIndex >= 0) {
+            user.deviceTokens.splice(oldestIndex, 1);
+          }
+
           console.log('⚠️  Maximum tokens reached, removed oldest token:', {
             timestamp: new Date().toISOString(),
             userId,
-            removedTokenPreview: removedToken?.token.substring(0, 20) + '...',
-            lastUsed: removedToken?.lastUsed,
+            removedTokenPreview: oldestToken.token.substring(0, 20) + '...',
+            lastUsed: oldestToken.lastUsed,
           });
         }
 

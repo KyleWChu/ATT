@@ -92,6 +92,41 @@ const router = Router();
 // ═════════════════════════════════════════════════════════════════════════════
 
 /**
+ * Remove invalid device tokens from users in the database
+ *
+ * When FCM returns invalid/unregistered token errors, we need to clean them up
+ * to avoid wasting API calls on future notifications.
+ *
+ * @param invalidTokens - Array of invalid FCM device tokens to remove
+ */
+async function removeInvalidDeviceTokens(invalidTokens: string[]): Promise<void> {
+  if (invalidTokens.length === 0) {
+    return;
+  }
+
+  try {
+    // Remove invalid tokens from all users who have them
+    const result = await User.updateMany(
+      { 'deviceTokens.token': { $in: invalidTokens } },
+      { $pull: { deviceTokens: { token: { $in: invalidTokens } } } }
+    );
+
+    console.log('✅ Removed invalid device tokens:', {
+      timestamp: new Date().toISOString(),
+      tokenCount: invalidTokens.length,
+      usersAffected: result.modifiedCount,
+    });
+  } catch (error) {
+    console.error('❌ Failed to remove invalid device tokens:', {
+      timestamp: new Date().toISOString(),
+      tokenCount: invalidTokens.length,
+      error: error instanceof Error ? error.message : 'Unknown error',
+    });
+    // Don't throw - this is a cleanup operation that shouldn't block notifications
+  }
+}
+
+/**
  * Send push notifications to all group members (except sender)
  *
  * Fetches device tokens for all members and sends a notification about the new message.
@@ -126,6 +161,20 @@ async function sendNotificationsToGroupMembers(
     const recipients = await User.find({
       userID: { $in: recipientUserIds },
     }).select('userID deviceTokens');
+
+    // Check for missing group members (users not found in database)
+    const foundUserIds = new Set(recipients.map((r) => r.userID));
+    const missingUserIds = recipientUserIds.filter((id) => !foundUserIds.has(id));
+
+    if (missingUserIds.length > 0) {
+      console.warn('⚠️  Some group members not found in database:', {
+        timestamp: new Date().toISOString(),
+        groupID: group.groupID,
+        groupName: group.name,
+        missingUserIds,
+        missingCount: missingUserIds.length,
+      });
+    }
 
     // Collect all device tokens from all recipients
     const allDeviceTokens: string[] = [];
@@ -167,6 +216,18 @@ async function sendNotificationsToGroupMembers(
       successCount: result.successCount,
       failureCount: result.failureCount,
     });
+
+    // Clean up invalid tokens from database (non-blocking)
+    if (result.invalidTokens && result.invalidTokens.length > 0) {
+      console.log('ℹ️  Cleaning up invalid device tokens:', {
+        timestamp: new Date().toISOString(),
+        invalidTokenCount: result.invalidTokens.length,
+      });
+
+      removeInvalidDeviceTokens(result.invalidTokens).catch((error) => {
+        console.error('❌ Failed to clean up invalid tokens (non-critical):', error);
+      });
+    }
   } catch (error) {
     console.error('❌ Failed to send notifications to group members:', {
       timestamp: new Date().toISOString(),

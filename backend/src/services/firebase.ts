@@ -230,7 +230,7 @@ export async function sendPushNotification(
  *
  * @param deviceTokens - Array of FCM device tokens
  * @param payload - Notification content (title, body, data)
- * @returns Promise resolving to object with success/failure counts
+ * @returns Promise resolving to object with success/failure counts and invalid tokens
  *
  * @example
  * ```typescript
@@ -239,21 +239,34 @@ export async function sendPushNotification(
  *   { title: 'New message', body: 'Check it out!' }
  * );
  * console.log(`Sent to ${result.successCount}/${result.totalCount} devices`);
+ * if (result.invalidTokens.length > 0) {
+ *   console.log('Invalid tokens to clean up:', result.invalidTokens);
+ * }
  * ```
  */
 export async function sendPushNotificationToMultipleDevices(
   deviceTokens: string[],
   payload: PushNotificationPayload
-): Promise<{ successCount: number; failureCount: number; totalCount: number }> {
+): Promise<{
+  successCount: number;
+  failureCount: number;
+  totalCount: number;
+  invalidTokens: string[];
+}> {
   // Ensure Firebase is initialized
   if (!firebaseApp) {
     console.error('❌ Cannot send notifications: Firebase Admin SDK is not initialized');
-    return { successCount: 0, failureCount: deviceTokens.length, totalCount: deviceTokens.length };
+    return {
+      successCount: 0,
+      failureCount: deviceTokens.length,
+      totalCount: deviceTokens.length,
+      invalidTokens: [],
+    };
   }
 
   // Handle empty array
   if (deviceTokens.length === 0) {
-    return { successCount: 0, failureCount: 0, totalCount: 0 };
+    return { successCount: 0, failureCount: 0, totalCount: 0, invalidTokens: [] };
   }
 
   // Handle single token case
@@ -263,6 +276,7 @@ export async function sendPushNotificationToMultipleDevices(
       successCount: success ? 1 : 0,
       failureCount: success ? 0 : 1,
       totalCount: 1,
+      invalidTokens: success ? [] : [deviceTokens[0]], // Mark as potentially invalid if failed
     };
   }
 
@@ -313,14 +327,32 @@ export async function sendPushNotificationToMultipleDevices(
       title: payload.title,
     });
 
-    // Log individual failures for debugging
+    // Collect invalid tokens that should be removed from database
+    const invalidTokens: string[] = [];
+
+    // Log individual failures and identify invalid tokens
     if (response.failureCount > 0) {
       response.responses.forEach((resp, idx) => {
         if (!resp.success) {
-          console.error('❌ Failed to send to device:', {
-            tokenPreview: deviceTokens[idx].substring(0, 20) + '...',
-            error: resp.error?.message,
-          });
+          const errorCode = resp.error?.code;
+
+          // Check if this is an invalid/unregistered token error
+          if (
+            errorCode === 'messaging/invalid-registration-token' ||
+            errorCode === 'messaging/registration-token-not-registered'
+          ) {
+            invalidTokens.push(deviceTokens[idx]);
+            console.error('❌ Invalid/unregistered token detected:', {
+              tokenPreview: deviceTokens[idx].substring(0, 20) + '...',
+              errorCode,
+            });
+          } else {
+            console.error('❌ Failed to send to device:', {
+              tokenPreview: deviceTokens[idx].substring(0, 20) + '...',
+              error: resp.error?.message,
+              errorCode,
+            });
+          }
         }
       });
     }
@@ -329,6 +361,7 @@ export async function sendPushNotificationToMultipleDevices(
       successCount: response.successCount,
       failureCount: response.failureCount,
       totalCount: deviceTokens.length,
+      invalidTokens,
     };
   } catch (error: any) {
     console.error('❌ Multicast notification failed:', {
@@ -341,6 +374,7 @@ export async function sendPushNotificationToMultipleDevices(
       successCount: 0,
       failureCount: deviceTokens.length,
       totalCount: deviceTokens.length,
+      invalidTokens: [],
     };
   }
 }

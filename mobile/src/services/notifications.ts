@@ -142,40 +142,51 @@ export async function getDeviceToken(): Promise<string | null> {
   try {
     // Register for remote notifications (iOS requirement)
     if (Platform.OS === 'ios') {
-      await messaging().registerDeviceForRemoteMessages();
+      const isRegistered = messaging().isDeviceRegisteredForRemoteMessages;
 
-      // Wait a bit for APNs registration to complete
-      // This gives time for didRegisterForRemoteNotificationsWithDeviceToken to be called
-      await new Promise(resolve => setTimeout(resolve, APNS_REGISTRATION_DELAY));
+      if (!isRegistered) {
+        await messaging().registerDeviceForRemoteMessages();
+        console.log('[Notifications] iOS device registered for remote messages');
+      }
     }
 
-    // Check if messaging is supported
-    const isSupported = messaging().isDeviceRegisteredForRemoteMessages;
-
-    if (!isSupported && __DEV__) {
-      console.warn('[Notifications] Device not registered for remote messages (might be simulator)');
-    }
-
-    // Get FCM token (retry if APNs token not ready)
+    // Get FCM token (retry if APNs token not ready on iOS)
     let token = null;
     let attempts = 0;
 
     while (!token && attempts < MAX_TOKEN_RETRY_ATTEMPTS) {
       attempts++;
+
+      // On iOS, check APNs registration status before requesting FCM token
+      if (Platform.OS === 'ios') {
+        const isRegistered = messaging().isDeviceRegisteredForRemoteMessages;
+        if (!isRegistered) {
+          console.log(`[Notifications] Attempt ${attempts}: Waiting for APNs registration...`);
+          await new Promise((resolve) => setTimeout(resolve, TOKEN_RETRY_DELAY));
+          continue; // Skip to next iteration
+        }
+      }
+
       try {
         token = await messaging().getToken();
 
-        if (token && __DEV__) {
-          console.log('[Notifications] FCM token obtained');
+        if (token) {
+          console.log('[Notifications] FCM token obtained successfully');
         }
       } catch (err: any) {
+        console.warn(`[Notifications] Attempt ${attempts} failed:`, err.message);
+
         if (attempts < MAX_TOKEN_RETRY_ATTEMPTS) {
           // Wait before retrying
-          await new Promise(resolve => setTimeout(resolve, TOKEN_RETRY_DELAY));
+          await new Promise((resolve) => setTimeout(resolve, TOKEN_RETRY_DELAY));
         } else {
           throw err;
         }
       }
+    }
+
+    if (!token) {
+      console.warn('[Notifications] Failed to get FCM token after all retry attempts');
     }
 
     return token;
