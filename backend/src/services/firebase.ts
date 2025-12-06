@@ -184,7 +184,7 @@ export async function sendPushNotification(
         payload: {
           aps: {
             sound: 'default', // Play default notification sound
-            badge: 1, // Increment badge count
+            // Let iOS handle badge count automatically
           },
         },
       },
@@ -289,7 +289,7 @@ export async function sendPushNotificationToMultipleDevices(
         payload: {
           aps: {
             sound: 'default',
-            badge: 1,
+            // Let iOS handle badge count automatically
           },
         },
       },

@@ -6,6 +6,12 @@ import { User } from '../models/User';
 const router = Router();
 
 /**
+ * Maximum number of device tokens allowed per user
+ * When this limit is reached, the oldest token (by lastUsed) will be removed
+ */
+const MAX_TOKENS_PER_USER = 5;
+
+/**
  * Request Body Schema for POST /notifications/register
  *
  * Validates device token registration request.
@@ -106,7 +112,22 @@ router.post(
           tokenPreview: deviceToken.substring(0, 20) + '...',
         });
       } else {
-        // New token - add to array
+        // New token - check if we need to enforce token limit
+        if (user.deviceTokens.length >= MAX_TOKENS_PER_USER) {
+          // Sort by lastUsed to find oldest token
+          user.deviceTokens.sort((a, b) => a.lastUsed.getTime() - b.lastUsed.getTime());
+
+          // Remove oldest token
+          const removedToken = user.deviceTokens.shift();
+          console.log('⚠️  Maximum tokens reached, removed oldest token:', {
+            timestamp: new Date().toISOString(),
+            userId,
+            removedTokenPreview: removedToken?.token.substring(0, 20) + '...',
+            lastUsed: removedToken?.lastUsed,
+          });
+        }
+
+        // Add new token to array
         user.deviceTokens.push({
           token: deviceToken,
           platform,
