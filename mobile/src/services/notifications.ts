@@ -19,6 +19,19 @@ import { Platform, Alert } from 'react-native';
 import { notificationsApi } from './api';
 
 // ═════════════════════════════════════════════════════════════════════════════
+// CONSTANTS
+// ═════════════════════════════════════════════════════════════════════════════
+
+/** Time to wait for APNs registration before requesting FCM token (ms) */
+const APNS_REGISTRATION_DELAY = 1000;
+
+/** Maximum attempts to get FCM token if APNs not ready */
+const MAX_TOKEN_RETRY_ATTEMPTS = 3;
+
+/** Delay between FCM token retry attempts (ms) */
+const TOKEN_RETRY_DELAY = 2000;
+
+// ═════════════════════════════════════════════════════════════════════════════
 // TYPE DEFINITIONS
 // ═════════════════════════════════════════════════════════════════════════════
 
@@ -44,6 +57,24 @@ export interface NotificationData {
  * Called when user taps on a notification
  */
 export type NotificationTapHandler = (data: NotificationData) => void;
+
+// ═════════════════════════════════════════════════════════════════════════════
+// HELPER FUNCTIONS
+// ═════════════════════════════════════════════════════════════════════════════
+
+/**
+ * Type guard to validate notification data
+ * Checks if the data has all required fields for NotificationData
+ */
+function isValidNotificationData(data: any): data is NotificationData {
+  return (
+    data &&
+    data.type === 'new_message' &&
+    typeof data.groupId === 'string' &&
+    typeof data.groupName === 'string' &&
+    typeof data.senderPhone === 'string'
+  );
+}
 
 // ═════════════════════════════════════════════════════════════════════════════
 // NOTIFICATION PERMISSION
@@ -115,22 +146,21 @@ export async function getDeviceToken(): Promise<string | null> {
 
       // Wait a bit for APNs registration to complete
       // This gives time for didRegisterForRemoteNotificationsWithDeviceToken to be called
-      await new Promise(resolve => setTimeout(resolve, 1000));
+      await new Promise(resolve => setTimeout(resolve, APNS_REGISTRATION_DELAY));
     }
 
     // Check if messaging is supported
-    const isSupported = await messaging().isDeviceRegisteredForRemoteMessages;
+    const isSupported = messaging().isDeviceRegisteredForRemoteMessages;
 
     if (!isSupported && __DEV__) {
       console.warn('[Notifications] Device not registered for remote messages (might be simulator)');
     }
 
-    // Get FCM token (retry up to 3 times if APNs token not ready)
+    // Get FCM token (retry if APNs token not ready)
     let token = null;
     let attempts = 0;
-    const maxAttempts = 3;
 
-    while (!token && attempts < maxAttempts) {
+    while (!token && attempts < MAX_TOKEN_RETRY_ATTEMPTS) {
       attempts++;
       try {
         token = await messaging().getToken();
@@ -139,9 +169,9 @@ export async function getDeviceToken(): Promise<string | null> {
           console.log('[Notifications] FCM token obtained');
         }
       } catch (err: any) {
-        if (attempts < maxAttempts) {
+        if (attempts < MAX_TOKEN_RETRY_ATTEMPTS) {
           // Wait before retrying
-          await new Promise(resolve => setTimeout(resolve, 2000));
+          await new Promise(resolve => setTimeout(resolve, TOKEN_RETRY_DELAY));
         } else {
           throw err;
         }
@@ -215,10 +245,10 @@ export function setupTokenRefreshListener(): () => void {
  */
 export function setupForegroundNotificationHandler(): () => void {
   const unsubscribe = messaging().onMessage(async (remoteMessage) => {
-    console.log('[Notifications] Foreground notification received:', remoteMessage);
+    console.log('[Notifications] Foreground notification received');
 
-    // Extract notification data
-    const { notification, data } = remoteMessage;
+    // Extract notification
+    const { notification } = remoteMessage;
 
     if (notification) {
       // Show alert to user (since iOS doesn't show banner when app is in foreground by default)
@@ -229,7 +259,8 @@ export function setupForegroundNotificationHandler(): () => void {
       );
     }
 
-    // You could also update badge count, play sound, etc. here
+    // Note: Deep linking for foreground notifications not implemented yet
+    // Would use remoteMessage.data to navigate to specific group
   });
 
   return unsubscribe;
@@ -264,23 +295,23 @@ export function setupNotificationTapHandler(handler: NotificationTapHandler): ()
   messaging()
     .getInitialNotification()
     .then((remoteMessage) => {
-      if (remoteMessage) {
-        console.log('[Notifications] App opened from quit state via notification:', remoteMessage);
+      if (remoteMessage?.data) {
+        console.log('[Notifications] App opened from quit state via notification');
 
-        const data = remoteMessage.data as NotificationData;
-        if (data && data.groupId) {
-          handler(data);
+        if (isValidNotificationData(remoteMessage.data)) {
+          handler(remoteMessage.data);
         }
       }
     });
 
   // Handle notification tap when app is in background or foreground
   const unsubscribe = messaging().onNotificationOpenedApp((remoteMessage) => {
-    console.log('[Notifications] App opened from background via notification:', remoteMessage);
+    if (remoteMessage?.data) {
+      console.log('[Notifications] App opened from background via notification');
 
-    const data = remoteMessage.data as NotificationData;
-    if (data && data.groupId) {
-      handler(data);
+      if (isValidNotificationData(remoteMessage.data)) {
+        handler(remoteMessage.data);
+      }
     }
   });
 
