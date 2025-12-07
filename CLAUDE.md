@@ -361,6 +361,28 @@ All group members have equal permissions. Any member can add/remove members. Cre
 3. **Preview:** Use `audioRecorder.startPlayer()` for single file preview
 4. **Cleanup:** Always stop/cancel in useEffect cleanup function
 
+### Design and Styling
+
+**Icons:**
+- **ALWAYS use Material Icons** from `react-native-vector-icons`
+- **NEVER use emojis** in the user interface
+- Prefer `MaterialCommunityIcons` for its extensive icon set
+- Use `MaterialIcons` for standard Material Design icons
+
+**Example usage:**
+```typescript
+import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
+
+// Good - Using material icons
+<MaterialCommunityIcons name="party-popper" size={24} color="#000" />
+<MaterialCommunityIcons name="note-edit" size={24} color="#000" />
+<MaterialCommunityIcons name="flag" size={24} color="#000" />
+
+// Bad - Using emojis
+<Text>🎉</Text>  // Don't do this
+<Text>📝</Text>  // Don't do this
+```
+
 ### Environment Setup
 
 **Backend:**
@@ -386,3 +408,4 @@ All group members have equal permissions. Any member can add/remove members. Cre
 - **Audio library separation** - nitro-sound for recording, track-player for Play All only
 - **Always clean up listeners** - Remove record/playback listeners in stop/cancel methods
 - **Strict TypeScript** - Both mobile and backend use strict mode, handle nulls explicitly
+- **Use Material Icons** - Never use emojis in UI. Use `react-native-vector-icons` (MaterialIcons or MaterialCommunityIcons) for all icons
