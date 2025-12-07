@@ -369,20 +369,6 @@ All group members have equal permissions. Any member can add/remove members. Cre
 - Prefer `MaterialCommunityIcons` for its extensive icon set
 - Use `MaterialIcons` for standard Material Design icons
 
-**Example usage:**
-```typescript
-import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
-
-// Good - Using material icons
-<MaterialCommunityIcons name="party-popper" size={24} color="#000" />
-<MaterialCommunityIcons name="note-edit" size={24} color="#000" />
-<MaterialCommunityIcons name="flag" size={24} color="#000" />
-
-// Bad - Using emojis
-<Text>🎉</Text>  // Don't do this
-<Text>📝</Text>  // Don't do this
-```
-
 ### Environment Setup
 
 **Backend:**
