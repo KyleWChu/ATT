@@ -6,6 +6,7 @@ import authRouter from './routes/auth';
 import groupsRouter from './routes/groups';
 import messagesRouter from './routes/messages';
 import usersRouter from './routes/users';
+import notificationsRouter from './routes/notifications';
 
 // Import models to register them with Mongoose
 import './models/User';
@@ -25,6 +26,7 @@ app.use(authRouter);
 app.use(groupsRouter);
 app.use(messagesRouter);
 app.use(usersRouter);
+app.use(notificationsRouter);
 
 // Basic route
 app.get('/', (_req: Request, res: Response) => {

@@ -28,7 +28,6 @@
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>afterthetone</string>
-				<string>com.kylewchu.afterthetone</string>
 				<string>app-1-135420294860-ios-f8cc29ffe326a0f504b469</string>
 			</array>
 		</dict>
@@ -57,7 +56,10 @@
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
+		<string>remote-notification</string>
 	</array>
+	<key>FirebaseAppDelegateProxyEnabled</key>
+	<false/>
 	<key>UILaunchStoryboardName</key>
 	<string>SplashScreen</string>
 	<key>UIRequiredDeviceCapabilities</key>

@@ -1,6 +1,9 @@
 import Expo
 import React
 import ReactAppDependencyProvider
+import Firebase
+import FirebaseAuth
+import FirebaseMessaging
 
 @UIApplicationMain
 public class AppDelegate: ExpoAppDelegate {
@@ -13,6 +16,12 @@ public class AppDelegate: ExpoAppDelegate {
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
   ) -> Bool {
+    // Initialize Firebase FIRST before anything else
+    FirebaseApp.configure()
+
+    // Register for remote notifications (required for Firebase Phone Auth)
+    application.registerForRemoteNotifications()
+
     let delegate = ReactNativeDelegate()
     let factory = ExpoReactNativeFactory(delegate: delegate)
     delegate.dependencyProvider = RCTAppDependencyProvider()
@@ -49,6 +58,48 @@ public class AppDelegate: ExpoAppDelegate {
   ) -> Bool {
     let result = RCTLinkingManager.application(application, continue: userActivity, restorationHandler: restorationHandler)
     return super.application(application, continue: userActivity, restorationHandler: restorationHandler) || result
+  }
+
+  // MARK: - Firebase Phone Auth APNs Support
+
+  // Called when APNs successfully registers the device
+  public override func application(
+    _ application: UIApplication,
+    didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data
+  ) {
+    // Forward to Firebase Auth for Phone Authentication
+    Auth.auth().setAPNSToken(deviceToken, type: .unknown)
+
+    // Forward to Firebase Messaging for Push Notifications
+    Messaging.messaging().apnsToken = deviceToken
+
+    // Also forward to parent for other push notification handling
+    super.application(application, didRegisterForRemoteNotificationsWithDeviceToken: deviceToken)
+  }
+
+  // Called when APNs fails to register
+  public override func application(
+    _ application: UIApplication,
+    didFailToRegisterForRemoteNotificationsWithError error: Error
+  ) {
+    print("[AppDelegate] Failed to register for remote notifications: \(error.localizedDescription)")
+    super.application(application, didFailToRegisterForRemoteNotificationsWithError: error)
+  }
+
+  // Called when a remote notification is received (including Firebase Phone Auth silent push)
+  public override func application(
+    _ application: UIApplication,
+    didReceiveRemoteNotification userInfo: [AnyHashable: Any],
+    fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void
+  ) {
+    // Forward to Firebase Auth - this handles the silent push for Phone Auth
+    if Auth.auth().canHandleNotification(userInfo) {
+      completionHandler(.noData)
+      return
+    }
+
+    // Forward to parent for other notification handling
+    super.application(application, didReceiveRemoteNotification: userInfo, fetchCompletionHandler: completionHandler)
   }
 }
 

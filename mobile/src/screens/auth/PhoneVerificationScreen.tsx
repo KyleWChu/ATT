@@ -48,6 +48,7 @@ import {
 import { useRoute, useNavigation, RouteProp } from '@react-navigation/native';
 import { StackNavigationProp } from '@react-navigation/stack';
 import { authService, AuthError } from '../../services/auth';
+import { notificationService } from '../../services/notifications';
 import { useAuthStore } from '../../stores/authStore';
 import type { AuthStackParamList } from '../../navigation/AppNavigator';
 
@@ -164,7 +165,23 @@ export default function PhoneVerificationScreen() {
       console.log('[PhoneVerificationScreen] Auth state updated');
 
       // ───────────────────────────────────────────────────────────────────────
-      // STEP 6: Navigate to home screen
+      // STEP 6: Register device for push notifications (Task #55)
+      // ───────────────────────────────────────────────────────────────────────
+      try {
+        // Request permissions first (iOS will show system dialog)
+        const hasPermission = await notificationService.requestPermission();
+
+        if (hasPermission) {
+          // Register device token with backend
+          await notificationService.registerDeviceWithBackend();
+        }
+      } catch (notifError) {
+        // Don't block login if notification registration fails
+        console.error('[PhoneVerificationScreen] Failed to register for notifications:', notifError);
+      }
+
+      // ───────────────────────────────────────────────────────────────────────
+      // STEP 7: Navigate to home screen
       // ───────────────────────────────────────────────────────────────────────
       // Navigation happens automatically - when login() updates isAuthenticated to true,
       // the RootNavigator in AppNavigator switches from Auth stack to Main stack

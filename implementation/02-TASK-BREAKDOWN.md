@@ -220,26 +220,29 @@ This breakdown organizes ~60-70 hours of work into 7 phases. Tasks are sized at 
 
 **⚠️ IMPORTANT:** Before starting Task #26, enroll in the Apple Developer Program ($99/year) and generate APNs credentials (keyId, teamId, .p8 file). See Task #4 note for details.
 
-- [ ] **#26: Setup APNs client** (1.5 hours)
+- [x] **#26: Setup APNs client** (1.5 hours)
   - Dependencies: APNs credentials (requires Apple Developer Program enrollment - $99/year)
   - Blocks: Push notifications
   - Steps: Initialize apn library, configure with auth key, create send function
   - Deliverable: APNs service ready
-  - Files: src/services/apns.ts
+  - Files: src/services/firebase.ts (added sendPushNotification and sendPushNotificationToMultipleDevices)
+  - ✅ **Completed:** Used Firebase Cloud Messaging (FCM) instead of direct APNs client. FCM handles APNs delivery for iOS and supports Android for future expansion.
 
-- [ ] **#27: Implement POST /notifications/register** (1 hour)
+- [x] **#27: Implement POST /notifications/register** (1 hour)
   - Dependencies: User model, auth middleware
   - Blocks: Device registration
   - Steps: Store device token in user.deviceTokens[], deduplicate tokens
   - Deliverable: Register device endpoint
   - Files: src/routes/notifications.ts
+  - ✅ **Completed:** Endpoint stores FCM tokens with platform (ios/android), deduplicates, and updates lastUsed timestamp.
 
-- [ ] **#28: Add push notification to message creation** (30 min)
+- [x] **#28: Add push notification to message creation** (30 min)
   - Dependencies: APNs service, Group model
   - Blocks: New message notifications
   - Steps: Get group member device tokens, send "New voice message" notification, handle failures
   - Deliverable: Notifications on new messages
   - Files: src/routes/messages.ts (update POST /messages)
+  - ✅ **Completed:** Added sendNotificationsToGroupMembers helper function, integrated into POST /messages endpoint with non-blocking execution.
 
 ---
 
@@ -467,12 +470,13 @@ This breakdown organizes ~60-70 hours of work into 7 phases. Tasks are sized at 
 
 ### Push Notifications - ~2 hours
 
-- [ ] **#54: Implement notification service** (1 hour)
-  - Dependencies: Expo notifications or @react-native-firebase/messaging
+- [x] **#54: Implement notification service** (1 hour)
+  - Dependencies: @react-native-firebase/messaging (Firebase Cloud Messaging)
   - Blocks: Push notifications
   - Steps: Request permissions, get device token (APNs/FCM), register token with backend, handle notification received, handle notification tapped
   - Deliverable: Notification service
-  - Files: src/services/notifications.ts
+  - Files: mobile/src/services/notifications.ts, mobile/ios/AftertheTone/Info.plist (added remote-notification background mode), backend/src/routes/notifications.ts, backend/src/services/firebase.ts (added FCM functions)
+  - ✅ **Completed:** Full notification service with permission handling, FCM token management, foreground/background/tap handlers, and deep linking support. Backend FCM integration complete with multicast support.
 
 - [ ] **#55: Add notification registration after auth** (30 min)
   - Dependencies: Notification service, auth store

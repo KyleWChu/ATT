@@ -107,5 +107,277 @@ export function getFirebaseApp(): admin.app.App {
   return firebaseApp;
 }
 
+/**
+ * Push Notification Payload
+ *
+ * Data structure for push notification content.
+ */
+export interface PushNotificationPayload {
+  /** Notification title (appears in notification banner) */
+  title: string;
+  /** Notification body text */
+  body: string;
+  /** Custom data to send with notification (for deep linking, etc.) */
+  data?: {
+    type: string;
+    groupId: string;
+    groupName: string;
+    senderPhone: string;
+    messageId?: string;
+    [key: string]: string | undefined;
+  };
+}
+
+/**
+ * Send Push Notification to Device
+ *
+ * Sends a push notification to a specific device using its FCM token.
+ * Uses Firebase Cloud Messaging (FCM) which handles delivery to both iOS (via APNs) and Android.
+ *
+ * @param deviceToken - FCM device token
+ * @param payload - Notification content (title, body, data)
+ * @returns Promise resolving to true if sent successfully, false otherwise
+ *
+ * @example
+ * ```typescript
+ * const success = await sendPushNotification(
+ *   deviceToken,
+ *   {
+ *     title: 'New voice message',
+ *     body: 'John Doe sent a message to Family',
+ *     data: { type: 'new_message', groupId: 'abc123', groupName: 'Family' }
+ *   }
+ * );
+ * ```
+ */
+export async function sendPushNotification(
+  deviceToken: string,
+  payload: PushNotificationPayload
+): Promise<boolean> {
+  // Ensure Firebase is initialized
+  if (!firebaseApp) {
+    console.error('❌ Cannot send notification: Firebase Admin SDK is not initialized');
+    return false;
+  }
+
+  try {
+    // Filter out undefined values from data (FCM requires all values to be strings)
+    const cleanData: { [key: string]: string } = {};
+    if (payload.data) {
+      Object.entries(payload.data).forEach(([key, value]) => {
+        if (value !== undefined) {
+          cleanData[key] = value;
+        }
+      });
+    }
+
+    // Construct FCM message
+    const message: admin.messaging.Message = {
+      notification: {
+        title: payload.title,
+        body: payload.body,
+      },
+      data: cleanData,
+      token: deviceToken,
+      // APNs-specific configuration for iOS
+      apns: {
+        payload: {
+          aps: {
+            sound: 'default', // Play default notification sound
+            // Let iOS handle badge count automatically
+          },
+        },
+      },
+      // Android-specific configuration
+      android: {
+        priority: 'high',
+        notification: {
+          sound: 'default',
+          channelId: 'default', // Use default notification channel
+        },
+      },
+    };
+
+    // Send message via FCM
+    const messageId = await admin.messaging().send(message);
+
+    console.log('✅ Push notification sent successfully:', {
+      timestamp: new Date().toISOString(),
+      messageId,
+      tokenPreview: deviceToken.substring(0, 20) + '...',
+      title: payload.title,
+    });
+
+    return true;
+  } catch (error: any) {
+    // Log error but don't throw - notification failures shouldn't block message creation
+    console.error('❌ Failed to send push notification:', {
+      timestamp: new Date().toISOString(),
+      error: error.message || error,
+      errorCode: error.code,
+      tokenPreview: deviceToken.substring(0, 20) + '...',
+    });
+
+    return false;
+  }
+}
+
+/**
+ * Send Push Notification to Multiple Devices
+ *
+ * Sends the same push notification to multiple devices.
+ * Uses multicast for efficiency when sending to 2+ devices.
+ *
+ * @param deviceTokens - Array of FCM device tokens
+ * @param payload - Notification content (title, body, data)
+ * @returns Promise resolving to object with success/failure counts and invalid tokens
+ *
+ * @example
+ * ```typescript
+ * const result = await sendPushNotificationToMultipleDevices(
+ *   ['token1', 'token2', 'token3'],
+ *   { title: 'New message', body: 'Check it out!' }
+ * );
+ * console.log(`Sent to ${result.successCount}/${result.totalCount} devices`);
+ * if (result.invalidTokens.length > 0) {
+ *   console.log('Invalid tokens to clean up:', result.invalidTokens);
+ * }
+ * ```
+ */
+export async function sendPushNotificationToMultipleDevices(
+  deviceTokens: string[],
+  payload: PushNotificationPayload
+): Promise<{
+  successCount: number;
+  failureCount: number;
+  totalCount: number;
+  invalidTokens: string[];
+}> {
+  // Ensure Firebase is initialized
+  if (!firebaseApp) {
+    console.error('❌ Cannot send notifications: Firebase Admin SDK is not initialized');
+    return {
+      successCount: 0,
+      failureCount: deviceTokens.length,
+      totalCount: deviceTokens.length,
+      invalidTokens: [],
+    };
+  }
+
+  // Handle empty array
+  if (deviceTokens.length === 0) {
+    return { successCount: 0, failureCount: 0, totalCount: 0, invalidTokens: [] };
+  }
+
+  // Handle single token case
+  if (deviceTokens.length === 1) {
+    const success = await sendPushNotification(deviceTokens[0], payload);
+    return {
+      successCount: success ? 1 : 0,
+      failureCount: success ? 0 : 1,
+      totalCount: 1,
+      invalidTokens: success ? [] : [deviceTokens[0]], // Mark as potentially invalid if failed
+    };
+  }
+
+  try {
+    // Filter out undefined values from data (FCM requires all values to be strings)
+    const cleanData: { [key: string]: string } = {};
+    if (payload.data) {
+      Object.entries(payload.data).forEach(([key, value]) => {
+        if (value !== undefined) {
+          cleanData[key] = value;
+        }
+      });
+    }
+
+    // Construct multicast message for multiple tokens
+    const message: admin.messaging.MulticastMessage = {
+      notification: {
+        title: payload.title,
+        body: payload.body,
+      },
+      data: cleanData,
+      tokens: deviceTokens,
+      apns: {
+        payload: {
+          aps: {
+            sound: 'default',
+            // Let iOS handle badge count automatically
+          },
+        },
+      },
+      android: {
+        priority: 'high',
+        notification: {
+          sound: 'default',
+          channelId: 'default',
+        },
+      },
+    };
+
+    // Send multicast message
+    const response = await admin.messaging().sendEachForMulticast(message);
+
+    console.log('✅ Multicast push notification sent:', {
+      timestamp: new Date().toISOString(),
+      successCount: response.successCount,
+      failureCount: response.failureCount,
+      totalCount: deviceTokens.length,
+      title: payload.title,
+    });
+
+    // Collect invalid tokens that should be removed from database
+    const invalidTokens: string[] = [];
+
+    // Log individual failures and identify invalid tokens
+    if (response.failureCount > 0) {
+      response.responses.forEach((resp, idx) => {
+        if (!resp.success) {
+          const errorCode = resp.error?.code;
+
+          // Check if this is an invalid/unregistered token error
+          if (
+            errorCode === 'messaging/invalid-registration-token' ||
+            errorCode === 'messaging/registration-token-not-registered'
+          ) {
+            invalidTokens.push(deviceTokens[idx]);
+            console.error('❌ Invalid/unregistered token detected:', {
+              tokenPreview: deviceTokens[idx].substring(0, 20) + '...',
+              errorCode,
+            });
+          } else {
+            console.error('❌ Failed to send to device:', {
+              tokenPreview: deviceTokens[idx].substring(0, 20) + '...',
+              error: resp.error?.message,
+              errorCode,
+            });
+          }
+        }
+      });
+    }
+
+    return {
+      successCount: response.successCount,
+      failureCount: response.failureCount,
+      totalCount: deviceTokens.length,
+      invalidTokens,
+    };
+  } catch (error: any) {
+    console.error('❌ Multicast notification failed:', {
+      timestamp: new Date().toISOString(),
+      error: error.message || error,
+      deviceCount: deviceTokens.length,
+    });
+
+    return {
+      successCount: 0,
+      failureCount: deviceTokens.length,
+      totalCount: deviceTokens.length,
+      invalidTokens: [],
+    };
+  }
+}
+
 // Auto-initialize Firebase when this module is imported
 initializeFirebase();
