@@ -159,8 +159,8 @@ tmp/
 *.key
 secrets/
 
-# Firebase credentials
-backend/credentials/*.json
+# Firebase credentials and secrets
+backend/credentials/*
 !backend/credentials/README.md
 ios/Resources/GoogleService-Info.plist
 **/firebase-adminsdk-*.json

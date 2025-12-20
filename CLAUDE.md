@@ -56,6 +56,121 @@ npm run build
 npm run seed-test-data
 ```
 
+## MCP Tools (Model Context Protocol)
+
+Claude Code can autonomously interact with iOS simulators, build projects, and debug apps via MCP servers. These tools enable AI-assisted testing and development workflows.
+
+### iOS Simulator MCP (`ios-simulator`)
+**UI Interaction:**
+- `ui_describe_all()` - Get accessibility tree for entire screen
+- `ui_describe_point(x, y)` - Get element info at coordinates
+- `ui_tap(x, y)` - Tap screen coordinates
+- `ui_type(text)` - Type into focused input
+- `ui_swipe(x_start, y_start, x_end, y_end)` - Swipe gesture
+- `ui_view()` - Get compressed screenshot as image
+
+**Control:**
+- `get_booted_sim_id()` - Get running simulator UDID
+- `open_simulator()` - Launch Simulator.app
+- `install_app(app_path)` - Install .app or .ipa
+- `launch_app(bundle_id)` - Launch by bundle ID
+- `screenshot(output_path)` - Save screenshot
+- `record_video()` / `stop_recording()` - Video recording
+
+### XcodeBuild MCP (`xcodebuild`)
+**Session Management (set these first!):**
+- `session-set-defaults({projectPath, scheme, simulatorId, ...})` - Configure build context
+- `session-show-defaults()` - View current session config
+
+**Build & Run:**
+- `discover_projs(workspaceRoot)` - Find .xcodeproj/.xcworkspace files
+- `list_schemes()` - List available schemes
+- `build_run_sim()` - Build and run on simulator
+- `build_sim()` / `build_device()` / `build_macos()` - Platform-specific builds
+- `clean()` - Clean build artifacts
+
+**Simulator:**
+- `boot_sim()` - Boot simulator
+- `list_sims()` - List available simulators
+- `install_app_sim(appPath)` / `launch_app_sim(bundleId)` - Install/launch
+- `get_sim_app_path(platform)` - Get built .app path
+- `test_sim()` - Run tests
+
+**UI Interaction (prefer xcodebuild for coordinates):**
+- `describe_ui()` - **Get precise element coordinates (use before tap/swipe!)**
+- `tap({x, y})` or `tap({id})` or `tap({label})` - Tap element
+- `long_press(x, y, duration)` - Long press
+- `swipe(x1, y1, x2, y2)` - Custom swipe
+- `gesture(preset)` - Preset gestures (scroll-up, scroll-down, etc.)
+- `type_text(text)` - Type text
+- `button(buttonType)` - Press hardware buttons (home, lock, siri)
+
+**Logs:**
+- `start_sim_log_cap(bundleId)` - Start capturing logs (returns session ID)
+- `stop_sim_log_cap(logSessionId)` - Stop and retrieve logs
+- `launch_app_logs_sim(bundleId)` - Launch and capture logs
+
+**Device (Physical iPhone/iPad):**
+- `list_devices()` - List connected devices
+- `build_device()` / `install_app_device(appPath)` / `launch_app_device(bundleId)`
+
+**Utilities:**
+- `doctor()` - Diagnostic info about MCP environment
+- `get_app_bundle_id(appPath)` - Extract bundle ID from .app
+- `set_sim_appearance(mode)` - Set dark/light mode
+- `set_sim_location(lat, lng)` - Set GPS coordinates
+
+### React Native CLI MCP (`rn-cli`)
+- `getConnectedApps()` - List RN apps connected to Metro
+- `readConsoleLogsFromApp(app)` - Read console logs from debugger
+- `scanPortRange(start, end)` - Find Metro servers
+
+### IDE MCP (`ide`)
+- `getDiagnostics(uri?)` - Get TypeScript/ESLint errors
+- `executeCode(code)` - Execute Python in Jupyter kernel
+
+### Usage Pattern for ATT Project
+
+**1. Set up session defaults first:**
+```typescript
+await session-set-defaults({
+  workspacePath: "/Users/kylechu/Workshop/ATT/mobile/ios/AftertheTone.xcworkspace",
+  scheme: "AftertheTone",
+  simulatorId: "<udid from list_sims or get_booted_sim_id>"
+});
+```
+
+**2. Build and run:**
+```typescript
+await build_run_sim(); // Uses session defaults
+```
+
+**3. Get UI coordinates before interaction:**
+```typescript
+const ui = await describe_ui(); // Get precise coordinates
+await tap({label: "Record Button"}); // Or tap by coordinate
+```
+
+**4. Capture logs for debugging:**
+```typescript
+const sessionId = await start_sim_log_cap("com.kylechu.AftertheTone");
+// ... interact with app ...
+const logs = await stop_sim_log_cap(sessionId);
+```
+
+**5. Check Metro/RN connection:**
+```typescript
+const apps = await getConnectedApps();
+const logs = await readConsoleLogsFromApp(apps[0]);
+```
+
+### Critical Notes
+- **Always use `describe_ui()` before `tap()`** - Don't guess coordinates from screenshots
+- **Session defaults must be set** for most xcodebuild tools to work
+- **Both MCPs provide tap/type** - xcodebuild tools integrate better with describe_ui
+- **For RN dev**: Use `rn-cli` to monitor Metro + `xcodebuild` for UI interaction
+- **Bundle ID**: `com.kylechu.AftertheTone` (extract with `get_app_bundle_id` if unknown)
+
 ## Architecture
 
 ### Mobile Architecture
