@@ -58,7 +58,7 @@ npm run seed-test-data
 
 ## MCP Tools (Model Context Protocol)
 
-Claude Code has autonomous iOS development capabilities via these MCP servers:
+Claude Code can autonomously interact with iOS simulators, build projects, and debug apps via MCP servers. These tools enable AI-assisted testing and development workflows.
 
 ### iOS Simulator MCP (`ios-simulator`)
 **UI Interaction:**
