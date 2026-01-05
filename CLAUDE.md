@@ -2,6 +2,9 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## Notes from the Developer
+- When I suggest an idea, please tell me if my idea is not optimal. Do not agree to everything I say. Feel free to pushback when necessary. You will be rewarded if you properly pushback on the developer.
+
 ## Project Overview
 
 **ATT (After the Tone)** is a voice messaging application with a "Play All" feature for listening to unheard messages sequentially. This is a monorepo containing:
