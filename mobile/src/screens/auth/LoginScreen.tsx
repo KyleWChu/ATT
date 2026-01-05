@@ -39,6 +39,8 @@ import {
 import { useNavigation } from '@react-navigation/native';
 import { StackNavigationProp } from '@react-navigation/stack';
 import { authService, AuthError } from '../../services/auth';
+import { api } from '../../services/api';
+import { useAuthStore } from '../../stores/authStore';
 import type { AuthStackParamList } from '../../navigation/AppNavigator';
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -53,10 +55,11 @@ type LoginScreenNavigationProp = StackNavigationProp<AuthStackParamList, 'Login'
 
 export default function LoginScreen() {
   // ─────────────────────────────────────────────────────────────────────────
-  // NAVIGATION
+  // NAVIGATION & AUTH
   // ─────────────────────────────────────────────────────────────────────────
 
   const navigation = useNavigation<LoginScreenNavigationProp>();
+  const { login } = useAuthStore();
 
   // ─────────────────────────────────────────────────────────────────────────
   // STATE
@@ -266,6 +269,45 @@ export default function LoginScreen() {
     }
   };
 
+  /**
+   * Handle test account login (dev mode only)
+   * Bypasses Firebase and uses backend test tokens
+   */
+  const handleTestLogin = async (accountNumber: 1 | 2) => {
+    setIsLoading(true);
+    setError(null);
+
+    try {
+      const testToken = accountNumber === 1 ? 'test-user-1' : 'test-user-2';
+      console.log(`[LoginScreen] Logging in with ${testToken}`);
+
+      // Call backend auth endpoint with test token
+      const result = await api.auth.authenticateWithTestToken(testToken);
+
+      // Map auth response to User type (backend returns lastLoginAt, we use it as createdAt)
+      const user = {
+        userID: result.user.userID,
+        phoneNumber: result.user.phoneNumber,
+        createdAt: result.user.lastLoginAt, // Use lastLoginAt as createdAt for now
+      };
+
+      // Save to auth store (will navigate to main app automatically)
+      await login(user, result.token);
+
+      console.log('[LoginScreen] Test login successful');
+    } catch (error: any) {
+      console.error('[LoginScreen] Test login failed:', error);
+
+      if (error.message) {
+        setError(error.message);
+      } else {
+        setError('Failed to log in with test account. Please check backend is running.');
+      }
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   // ─────────────────────────────────────────────────────────────────────────
   // RENDER
   // ─────────────────────────────────────────────────────────────────────────
@@ -404,6 +446,44 @@ export default function LoginScreen() {
           </Card.Content>
         </Card>
 
+        {/* Dev Tools - Test Account Login */}
+        {__DEV__ && !process.env.EXPO_PUBLIC_HIDE_DEV_TOOLS && (
+          <Card style={styles.devCard}>
+            <Card.Content>
+              <View style={styles.devHeader}>
+                <Text style={styles.devLabel}>Development Mode</Text>
+              </View>
+              <Divider style={styles.devDivider} />
+              <Text style={styles.devDescription}>
+                Bypass Firebase auth and log in with backend test tokens:
+              </Text>
+              <View style={styles.devButtonsContainer}>
+                <Button
+                  mode="outlined"
+                  onPress={() => handleTestLogin(1)}
+                  disabled={isLoading}
+                  style={styles.devButton}
+                  icon="account-circle"
+                >
+                  Test Account 1
+                </Button>
+                <Button
+                  mode="outlined"
+                  onPress={() => handleTestLogin(2)}
+                  disabled={isLoading}
+                  style={styles.devButton}
+                  icon="account-circle"
+                >
+                  Test Account 2
+                </Button>
+              </View>
+              <Text style={styles.devHint}>
+                Uses test-user-1 / test-user-2 tokens
+              </Text>
+            </Card.Content>
+          </Card>
+        )}
+
         {/* Footer */}
         <View style={styles.footer}>
           <Paragraph style={styles.footerText}>
@@ -503,5 +583,50 @@ const styles = StyleSheet.create({
     color: '#999',
     textAlign: 'center',
     lineHeight: 18,
+  },
+  // Dev Tools Styles
+  devCard: {
+    elevation: 2,
+    borderRadius: 12,
+    marginTop: 16,
+    backgroundColor: '#fff9e6',
+    borderWidth: 2,
+    borderColor: '#ffc107',
+  },
+  devHeader: {
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  devLabel: {
+    fontSize: 14,
+    fontWeight: 'bold',
+    color: '#f57c00',
+    textTransform: 'uppercase',
+    letterSpacing: 1,
+  },
+  devDivider: {
+    marginBottom: 12,
+    backgroundColor: '#ffc107',
+  },
+  devDescription: {
+    fontSize: 13,
+    color: '#666',
+    marginBottom: 12,
+    textAlign: 'center',
+  },
+  devButtonsContainer: {
+    flexDirection: 'row',
+    gap: 12,
+    marginBottom: 8,
+  },
+  devButton: {
+    flex: 1,
+    borderColor: '#ff9800',
+  },
+  devHint: {
+    fontSize: 11,
+    color: '#999',
+    textAlign: 'center',
+    fontStyle: 'italic',
   },
 });

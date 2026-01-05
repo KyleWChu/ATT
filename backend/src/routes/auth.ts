@@ -83,6 +83,55 @@ interface AuthErrorResponse {
  */
 router.post('/auth', async (req: Request, res: Response<AuthSuccessResponse | AuthErrorResponse>) => {
   try {
+    // ⚠️ DEVELOPMENT & TEST ONLY: Test token bypass
+    // This allows testing without Firebase authentication
+    // CRITICAL: Only works when NODE_ENV=development or NODE_ENV=test
+    const authHeader = req.headers.authorization;
+    const nodeEnv = process.env.NODE_ENV || 'development';
+
+    if ((nodeEnv === 'development' || nodeEnv === 'test') && authHeader?.startsWith('test-user-')) {
+      const testToken = authHeader;
+      const testUserMap: Record<string, string> = {
+        'test-user-1': 'test-user-id-1',
+        'test-user-2': 'test-user-id-2',
+        'test-user-3': 'test-user-id-3',
+      };
+
+      const testUserId = testUserMap[testToken];
+      if (testUserId) {
+        console.log('🧪 DEV MODE: Test token auth:', { testToken, testUserId });
+
+        // Look up test user in database
+        const user = await User.findOne({ userID: testUserId });
+
+        if (!user) {
+          res.status(401).json({
+            error: 'Unauthorized',
+            message: 'Test user not found. Run: npm run seed-test-data',
+          });
+          return;
+        }
+
+        // Update lastLoginAt
+        user.lastLoginAt = new Date();
+        await user.save();
+
+        // Generate JWT token
+        const token = signToken({ userID: user.userID });
+
+        // Return success response
+        res.status(200).json({
+          token,
+          user: {
+            userID: user.userID,
+            phoneNumber: user.phoneNumber,
+            lastLoginAt: user.lastLoginAt.toISOString(),
+          },
+        });
+        return;
+      }
+    }
+
     // Step 1: Validate request body with Zod
     const parseResult = AuthRequestSchema.safeParse(req.body);
 

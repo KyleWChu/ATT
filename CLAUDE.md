@@ -167,12 +167,27 @@ const apps = await getConnectedApps();
 const logs = await readConsoleLogsFromApp(apps[0]);
 ```
 
+### Firebase Test Credentials for Simulator Testing
+
+When testing the app in the iOS simulator, use these pre-configured Firebase test phone numbers to bypass SMS verification:
+
+**Test Account 1:**
+- Phone: `+10000000000`
+- Verification Code: `000000`
+
+**Test Account 2:**
+- Phone: `+1 999-999-9999`
+- Verification Code: `999999`
+
+These credentials are configured in the Firebase Console and can be used repeatedly for testing without triggering real SMS messages.
+
 ### Critical Notes
 - **Always use `describe_ui()` before `tap()`** - Don't guess coordinates from screenshots
 - **Session defaults must be set** for most xcodebuild tools to work
 - **Both MCPs provide tap/type** - xcodebuild tools integrate better with describe_ui
 - **For RN dev**: Use `rn-cli` to monitor Metro + `xcodebuild` for UI interaction
 - **Bundle ID**: `com.kylechu.AftertheTone` (extract with `get_app_bundle_id` if unknown)
+- **Firebase Test Login**: Use `+10000000000` / `000000` or `+1 999-999-9999` / `999999` to test authentication flow
 
 ## Architecture
 
@@ -301,6 +316,56 @@ backend/src/
 - Backend requires `.env` file with MongoDB URI, AWS credentials, Firebase credentials, JWT secret
 - See `backend/.env.example` for template
 - Firebase credentials: Download service account JSON and place in `credentials/firebase-service-account.json`
+
+## Development Testing
+
+### Backend Test Data
+
+Use `npm run seed-test-data` (from `/backend`) to populate MongoDB with test users and groups for development.
+
+### Mobile Test Account Login (Dev Mode Only)
+
+The mobile app includes test account buttons on the login screen that bypass Firebase authentication for faster development iteration.
+
+**How to use:**
+
+```bash
+# Normal dev work (buttons visible)
+npm start
+
+# Test as production user (buttons hidden)
+EXPO_PUBLIC_HIDE_DEV_TOOLS=true npm start
+```
+
+**Features:**
+- Two buttons appear on LoginScreen in development builds only
+- Tap "Test Account 1" or "Test Account 2" to instantly log in
+- Calls backend `/auth` with `test-user-1` or `test-user-2` token
+- No Firebase SMS verification required
+
+**Production safety:**
+- Code is completely removed at build time via `__DEV__` constant
+- Zero bytes shipped to App Store
+- Metro bundler's minifier strips all `if (__DEV__) {...}` blocks when building for production
+
+**Implementation details:**
+- Gated by: `{__DEV__ && !process.env.EXPO_PUBLIC_HIDE_DEV_TOOLS && (...)}`
+- Backend must be running in development/test mode to accept test tokens
+- Automatically disabled when `NODE_ENV=production` on backend
+- See `mobile/src/screens/auth/LoginScreen.tsx` for implementation
+- See `mobile/src/services/api.ts` for `authApi.authenticateWithTestToken()` method
+
+### Firebase Test Credentials for Simulator Testing
+
+**Note:** Firebase phone auth has known limitations with iOS simulator (reCAPTCHA popup issues). Use the test account buttons instead for simulator testing, or test on a physical device.
+
+**Test Account 1:**
+- Phone: `+10000000000`
+- Verification Code: `000000`
+
+**Test Account 2:**
+- Phone: `+1 999-999-9999`
+- Verification Code: `999999`
 
 ## Data Models
 

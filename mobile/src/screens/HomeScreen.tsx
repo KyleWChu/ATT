@@ -195,7 +195,6 @@ const styles = StyleSheet.create({
   infoTitle: {
     fontSize: 18,
     fontWeight: 'bold',
-    marginLeft: 0,
   },
   infoTitleIcon: {
     marginRight: 8,
