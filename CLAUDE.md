@@ -493,6 +493,37 @@ All group members have equal permissions. Any member can add/remove members. Cre
 2. Add `GoogleService-Info.plist` to `mobile/ios/` (from Firebase Console)
 3. Update backend URL in `mobile/src/config/env.ts` if needed
 
+## UI & Design Guidelines
+
+**Icon Usage:**
+- **NEVER use emojis** in UI components, empty states, or visual elements
+- **ALWAYS use Material Icons** from `react-native-vector-icons`
+- Available icon sets: `MaterialCommunityIcons` (preferred), `MaterialIcons`
+- react-native-paper components have built-in icon support via `icon` prop
+
+**Examples:**
+```typescript
+// ❌ WRONG: Using emojis in UI
+<Text style={styles.icon}>🎙️</Text>
+<Title>📝 Placeholder Screen</Title>
+
+// ✅ CORRECT: Using Material Icons
+import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
+<MaterialCommunityIcons name="microphone" size={48} color="#666" />
+<Title>
+  <MaterialCommunityIcons name="note-text" size={18} /> Placeholder Screen
+</Title>
+
+// ✅ CORRECT: Using react-native-paper built-in icons
+<Button icon="logout">Logout</Button>
+<FAB icon="plus" />
+```
+
+**Icon Resources:**
+- MaterialCommunityIcons: https://pictogrammers.com/library/mdi/
+- MaterialIcons: https://fonts.google.com/icons
+- react-native-paper icon names: Same as MaterialCommunityIcons (without 'mdi-' prefix)
+
 ## Important Reminders
 
 - **Never cache data** - Always fetch fresh from backend
@@ -504,3 +535,4 @@ All group members have equal permissions. Any member can add/remove members. Cre
 - **Audio library separation** - nitro-sound for recording, track-player for Play All only
 - **Always clean up listeners** - Remove record/playback listeners in stop/cancel methods
 - **Strict TypeScript** - Both mobile and backend use strict mode, handle nulls explicitly
+- **No emojis in UI** - Use Material Icons from react-native-vector-icons instead

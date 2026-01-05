@@ -22,6 +22,7 @@ import {
   Text,
   Divider,
 } from 'react-native-paper';
+import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useAuthStore } from '../stores/authStore';
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -57,7 +58,10 @@ export default function HomeScreen() {
       {/* Welcome Card */}
       <Card style={styles.card}>
         <Card.Content>
-          <Title style={styles.title}>Welcome! 🎉</Title>
+          <View style={styles.titleContainer}>
+            <Title style={styles.title}>Welcome!</Title>
+            <MaterialCommunityIcons name="party-popper" size={24} color="#6200ee" style={styles.titleIcon} />
+          </View>
           <Paragraph style={styles.subtitle}>
             You are successfully logged in.
           </Paragraph>
@@ -94,7 +98,10 @@ export default function HomeScreen() {
       {/* Info Card */}
       <Card style={styles.infoCard}>
         <Card.Content>
-          <Title style={styles.infoTitle}>📝 Placeholder Screen</Title>
+          <View style={styles.infoTitleContainer}>
+            <MaterialCommunityIcons name="note-text" size={20} color="#333" style={styles.infoTitleIcon} />
+            <Title style={styles.infoTitle}>Placeholder Screen</Title>
+          </View>
           <Paragraph style={styles.infoParagraph}>
             This is a temporary home screen created for Task #43.
           </Paragraph>
@@ -131,11 +138,18 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     marginBottom: 16,
   },
+  titleContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 8,
+  },
   title: {
     fontSize: 28,
     fontWeight: 'bold',
-    textAlign: 'center',
-    marginBottom: 8,
+  },
+  titleIcon: {
+    marginLeft: 8,
   },
   subtitle: {
     fontSize: 16,
@@ -173,10 +187,18 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: '#fff9e6',
   },
+  infoTitleContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
   infoTitle: {
     fontSize: 18,
     fontWeight: 'bold',
-    marginBottom: 12,
+    marginLeft: 0,
+  },
+  infoTitleIcon: {
+    marginRight: 8,
   },
   infoParagraph: {
     fontSize: 14,

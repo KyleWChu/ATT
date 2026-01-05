@@ -37,6 +37,7 @@ import {
   IconButton,
   ProgressBar,
 } from 'react-native-paper';
+import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { StackNavigationProp } from '@react-navigation/stack';
 import { RouteProp } from '@react-navigation/native';
@@ -431,7 +432,7 @@ export default function GroupChatScreen() {
 
     return (
       <View style={styles.emptyState}>
-        <Text style={styles.emptyStateIcon}>🎙️</Text>
+        <MaterialCommunityIcons name="microphone" size={64} color="#999" style={styles.emptyStateIconMargin} />
         <Text style={styles.emptyStateTitle}>No messages yet</Text>
         <Text style={styles.emptyStateText}>
           Tap the mic button below to record your first message!
@@ -729,8 +730,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 40,
     paddingBottom: 100, // Account for FAB
   },
-  emptyStateIcon: {
-    fontSize: 64,
+  emptyStateIconMargin: {
     marginBottom: 16,
   },
   emptyStateTitle: {
