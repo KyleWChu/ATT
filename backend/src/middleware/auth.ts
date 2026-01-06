@@ -105,13 +105,9 @@ export async function authMiddleware(
     // This allows testing without Firebase authentication
     // CRITICAL: Only works when NODE_ENV=development or NODE_ENV=test
     if ((config.server.nodeEnv === 'development' || config.server.nodeEnv === 'test') && token.startsWith('test-user-')) {
-      const testUserMap: Record<string, string> = {
-        'test-user-1': 'test-user-id-1',
-        'test-user-2': 'test-user-id-2',
-        'test-user-3': 'test-user-id-3',
-      };
+      const { getTestUserId } = await import('../config/testTokens');
+      const userId = getTestUserId(token);
 
-      const userId = testUserMap[token];
       if (userId) {
         console.log('🧪 DEV MODE: Using test user:', { userId, testToken: token });
         req.userId = userId;

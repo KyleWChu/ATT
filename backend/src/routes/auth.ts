@@ -5,6 +5,7 @@ import { signToken } from '../services/jwt';
 import { User } from '../models/User';
 import { Group } from '../models/Group';
 import { PendingInvite } from '../models/PendingInvite';
+import { config } from '../config';
 
 const router = Router();
 
@@ -87,17 +88,12 @@ router.post('/auth', async (req: Request, res: Response<AuthSuccessResponse | Au
     // This allows testing without Firebase authentication
     // CRITICAL: Only works when NODE_ENV=development or NODE_ENV=test
     const authHeader = req.headers.authorization;
-    const nodeEnv = process.env.NODE_ENV || 'development';
 
-    if ((nodeEnv === 'development' || nodeEnv === 'test') && authHeader?.startsWith('test-user-')) {
+    if ((config.server.nodeEnv === 'development' || config.server.nodeEnv === 'test') && authHeader?.startsWith('test-user-')) {
+      const { getTestUserId } = await import('../config/testTokens');
       const testToken = authHeader;
-      const testUserMap: Record<string, string> = {
-        'test-user-1': 'test-user-id-1',
-        'test-user-2': 'test-user-id-2',
-        'test-user-3': 'test-user-id-3',
-      };
+      const testUserId = getTestUserId(testToken);
 
-      const testUserId = testUserMap[testToken];
       if (testUserId) {
         console.log('🧪 DEV MODE: Test token auth:', { testToken, testUserId });
 
