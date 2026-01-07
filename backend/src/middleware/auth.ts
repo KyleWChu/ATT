@@ -2,6 +2,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { verifyToken } from '../services/jwt';
 import { config } from '../config';
+import { getTestUserId } from '../config/testTokens';
 
 /**
  * Auth Middleware Error Response
@@ -105,7 +106,6 @@ export async function authMiddleware(
     // This allows testing without Firebase authentication
     // CRITICAL: Only works when NODE_ENV=development or NODE_ENV=test
     if ((config.server.nodeEnv === 'development' || config.server.nodeEnv === 'test') && token.startsWith('test-user-')) {
-      const { getTestUserId } = await import('../config/testTokens');
       const userId = getTestUserId(token);
 
       if (userId) {

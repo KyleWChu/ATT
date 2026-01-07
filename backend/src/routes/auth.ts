@@ -6,6 +6,7 @@ import { User } from '../models/User';
 import { Group } from '../models/Group';
 import { PendingInvite } from '../models/PendingInvite';
 import { config } from '../config';
+import { getTestUserId } from '../config/testTokens';
 
 const router = Router();
 
@@ -90,7 +91,6 @@ router.post('/auth', async (req: Request, res: Response<AuthSuccessResponse | Au
     const authHeader = req.headers.authorization;
 
     if ((config.server.nodeEnv === 'development' || config.server.nodeEnv === 'test') && authHeader?.startsWith('test-user-')) {
-      const { getTestUserId } = await import('../config/testTokens');
       const testToken = authHeader;
       const testUserId = getTestUserId(testToken);
 
