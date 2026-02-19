@@ -68,6 +68,12 @@ export const authService = {
         } as AuthError;
       }
 
+      // In development, disable app verification so Firebase test phone numbers
+      // work on the simulator (bypasses APNs/reCAPTCHA which don't work in sim)
+      if (__DEV__) {
+        auth().settings.appVerificationDisabledForTesting = true;
+      }
+
       // Send SMS verification code via Firebase
       const confirmation = await auth().signInWithPhoneNumber(phoneNumber);
 
