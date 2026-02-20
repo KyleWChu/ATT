@@ -36,6 +36,7 @@ import {
   Menu,
   Divider,
 } from 'react-native-paper';
+import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useNavigation } from '@react-navigation/native';
 import { StackNavigationProp } from '@react-navigation/stack';
 import { authService, AuthError } from '../../services/auth';
@@ -302,7 +303,10 @@ export default function LoginScreen() {
                   style={styles.countryButton}
                   disabled={isLoading}
                 >
-                  +1 🇺🇸 United States
+                  <View style={styles.countryButtonInner}>
+                    <MaterialCommunityIcons name="flag" size={16} color="#666" />
+                    <Text>+1 United States</Text>
+                  </View>
                 </Button>
               }
             >
@@ -311,7 +315,8 @@ export default function LoginScreen() {
                   setCountryCode('+1');
                   setMenuVisible(false);
                 }}
-                title="+1 🇺🇸 United States"
+                title="+1 United States"
+                leadingIcon={() => <MaterialCommunityIcons name="flag" size={20} color="#666" />}
               />
             </Menu>
 
@@ -460,6 +465,11 @@ const styles = StyleSheet.create({
   countryButtonContent: {
     justifyContent: 'space-between',
     flexDirection: 'row-reverse',
+  },
+  countryButtonInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   phoneInputContainer: {
     flexDirection: 'row',

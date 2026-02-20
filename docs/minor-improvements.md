@@ -119,7 +119,7 @@ const MAX_TOKENS_PER_USER = parseInt(process.env.MAX_DEVICE_TOKENS || '10', 10);
 
 ### 2. Create Structured Logging Utility for Mobile
 
-**Current State:** Mobile app uses `console.log` while backend uses structured logging with timestamps and emoji indicators.
+**Current State:** Mobile app uses `console.log` while backend uses structured logging with timestamps and severity indicators.
 
 **Why It Matters:** Inconsistent logging makes debugging harder when issues span mobile and backend.
 

@@ -22,6 +22,7 @@ import {
   Text,
   Divider,
 } from 'react-native-paper';
+import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useAuthStore } from '../stores/authStore';
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -57,7 +58,10 @@ export default function HomeScreen() {
       {/* Welcome Card */}
       <Card style={styles.card}>
         <Card.Content>
-          <Title style={styles.title}>Welcome! 🎉</Title>
+          <View style={styles.titleContainer}>
+            <Title style={styles.title}>Welcome!</Title>
+            <MaterialCommunityIcons name="party-popper" size={28} color="#6200ee" />
+          </View>
           <Paragraph style={styles.subtitle}>
             You are successfully logged in.
           </Paragraph>
@@ -94,7 +98,10 @@ export default function HomeScreen() {
       {/* Info Card */}
       <Card style={styles.infoCard}>
         <Card.Content>
-          <Title style={styles.infoTitle}>📝 Placeholder Screen</Title>
+          <View style={styles.titleContainer}>
+            <MaterialCommunityIcons name="note-edit" size={24} color="#f57c00" />
+            <Title style={styles.infoTitle}>Placeholder Screen</Title>
+          </View>
           <Paragraph style={styles.infoParagraph}>
             This is a temporary home screen created for Task #43.
           </Paragraph>
@@ -131,11 +138,17 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     marginBottom: 16,
   },
+  titleContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    marginBottom: 8,
+  },
   title: {
     fontSize: 28,
     fontWeight: 'bold',
-    textAlign: 'center',
-    marginBottom: 8,
+    marginBottom: 0,
   },
   subtitle: {
     fontSize: 16,
@@ -176,7 +189,7 @@ const styles = StyleSheet.create({
   infoTitle: {
     fontSize: 18,
     fontWeight: 'bold',
-    marginBottom: 12,
+    marginBottom: 0,
   },
   infoParagraph: {
     fontSize: 14,
