@@ -5,11 +5,11 @@
  * Instead of importing from individual files, import from this index:
  *
  * @example
- * // ❌ Don't do this:
+ * // DON'T do this:
  * import { User } from './types/User';
  * import { Group } from './types/Group';
  *
- * // ✅ Do this instead:
+ * // DO this instead:
  * import { User, Group, VoiceMessage } from './types';
  *
  * Implemented in Task #37

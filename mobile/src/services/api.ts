@@ -221,6 +221,28 @@ export const authApi = {
     });
     return response.data;
   },
+
+  /**
+   * POST /auth - Authenticate with test token (development only)
+   * Bypasses Firebase authentication by sending test token in Authorization header
+   * Backend must be in development/test mode to accept test tokens
+   * @param testToken - Test token (e.g., 'test-user-1', 'test-user-2')
+   * @returns JWT token and user data
+   */
+  authenticateWithTestToken: async (testToken: string): Promise<AuthResponse> => {
+    const response = await retryRequest(async () => {
+      return await apiClient.post<AuthResponse>(
+        '/auth',
+        {}, // Empty body
+        {
+          headers: {
+            Authorization: testToken, // Send test token in header
+          },
+        }
+      );
+    });
+    return response.data;
+  },
 };
 
 // ═════════════════════════════════════════════════════════════════════════════
